@@ -17,6 +17,8 @@ export interface ShapeStyle {
   lines?: string[];
   /** Área fora do pastejo: contorno tracejado. */
   dashed?: boolean;
+  /** Piquete com gado: ganha o símbolo do boi. */
+  cow?: boolean;
 }
 
 interface Props {
@@ -109,6 +111,8 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
   // Texto e traços acompanham a vista: ao aproximar, o nome do piquete pequeno passa a caber.
   const unit = Math.max(view.w, view.h);
   const selected = geo.items.find((i) => i.id === selectedId);
+  // Os bois são desenhados depois de todos os piquetes, para o vizinho não cobrir o de um piquete pequeno.
+  const cows: { id: string; x: number; y: number; size: number }[] = [];
 
   const zoomBy = (factor: number) =>
     setZoom((z) => {
@@ -187,16 +191,20 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
         // O texto encolhe com o piquete; em piquete muito pequeno fica só o nome, ou nada.
         const fs = Math.min(Math.max(room * 0.13, unit * 0.011), unit * 0.03);
         const showName = room > unit * 0.035;
-        const showLines = showName && room > unit * 0.07;
+        // O boi aparece em qualquer tamanho de piquete: é ele que diz que há gado ali.
+        const cow = st.cow ? Math.min(Math.max(room * 0.28, unit * 0.034), unit * 0.056) : 0;
+        const showLines = showName && room > unit * 0.07 + cow * 0.6;
         const big = fs * 1.75;
         const block = showLines ? fs + (lines[0] ? big : 0) + Math.max(0, lines.length - 1) * fs * 1.15 : fs;
-        let y = it.cy - block / 2 + fs * 0.8;
+        const top = it.cy - ((showName ? block : 0) + cow) / 2;
+        if (cow) cows.push({ id: it.id, x: it.cx, y: top + cow / 2, size: cow });
+        let y = top + cow + fs * 0.8;
         return (
           <g
             key={it.id}
             role="button"
             tabIndex={onSelect ? 0 : -1}
-            aria-label={[it.name, ...lines].join(', ')}
+            aria-label={[it.name, ...lines, ...(st.cow ? ['com gado'] : [])].join(', ')}
             aria-pressed={selectedId === it.id}
             onClick={() => pick(it.id)}
             onKeyDown={(e) => {
@@ -239,6 +247,14 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
       {selected ? (
         <path d={selected.d} fill="none" stroke="#EEF3EC" strokeWidth={unit * 0.008} strokeLinejoin="round" pointerEvents="none" />
       ) : null}
+      {cows.map((c) => (
+        <g key={c.id} data-boi={c.id} aria-hidden="true" pointerEvents="none">
+          <circle cx={c.x} cy={c.y} r={c.size / 2} fill="#EEF3EC" stroke={BG} strokeWidth={unit * 0.003} />
+          <text x={c.x} y={c.y} fontSize={c.size * 0.68} textAnchor="middle" dominantBaseline="central">
+            🐮
+          </text>
+        </g>
+      ))}
       {geo.dots.map(([x, y], i) => (
         <circle key={i} cx={x} cy={y} r={unit * 0.009} fill="#6FA8FF" stroke={BG} strokeWidth={unit * 0.003} pointerEvents="none" />
       ))}

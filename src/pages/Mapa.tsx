@@ -4,7 +4,7 @@ import { MoveSheet } from '../components/LotSheets';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
 import { differs, type PaddockView, type PeriodView } from '../lib/farm/farmView';
 import { SPECIES } from '../lib/farm/newFarm';
-import { MAP_LEGEND, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
+import { MAP_COLORS, MAP_LEGEND, moduleStyle, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
 import { nf } from '../lib/format';
 import { pointInPolygon } from '../lib/geo';
 import { formatBr, formatDayMonth, todayLocal } from '../lib/lots/dates';
@@ -16,6 +16,7 @@ export function Mapa() {
   const data = useApp((s) => s.data);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'editar' | 'mover' | null>(null);
+  const [colorBy, setColorBy] = useState<'modulo' | 'descanso'>('modulo');
 
   const shapes: MapShape[] = useMemo(
     () => (data ? data.paddocks.map((p) => ({ id: p.id, name: p.name, rings: p.geom.coordinates })) : []),
@@ -43,6 +44,15 @@ export function Mapa() {
   const { view } = fv;
   const selected = selectedId ? view.paddockById.get(selectedId) ?? null : null;
   const hasLots = view.lots.some((l) => l.heads > 0);
+  // Sem módulo cadastrado só existe a cor por descanso.
+  const byModule = colorBy === 'modulo' && fv.modules.length > 0;
+  const hasLoose = view.paddocks.some((p) => p.paddock.isGrazing && !fv.moduleOf.has(p.paddock.id));
+  const legend = byModule
+    ? [
+        ...fv.modules.filter((m) => m.paddocks.length).map((m) => ({ color: m.module.color, label: m.module.name })),
+        ...(hasLoose ? [{ color: MAP_COLORS.loose, label: 'Sem módulo' }] : []),
+      ]
+    : MAP_LEGEND;
 
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
@@ -54,13 +64,27 @@ export function Mapa() {
       </div>
 
       <section className="card flex flex-col gap-3 !p-3 desk:!p-5" aria-label="Mapa dos piquetes">
+        {fv.modules.length ? (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do mapa">
+            <span className="k text-xs">Cor por</span>
+            {(['modulo', 'descanso'] as const).map((v) => (
+              <button key={v} type="button" className={`btn px-3.5 text-[13px] ${colorBy === v ? 'chip-on' : ''}`} aria-pressed={colorBy === v} onClick={() => setColorBy(v)}>
+                {v === 'modulo' ? 'Módulo' : 'Descanso'}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <ul className="m-0 flex list-none flex-wrap gap-x-3.5 gap-y-1.5 p-0 text-xs text-muted" aria-label="Legenda">
-          {MAP_LEGEND.map((l) => (
+          {legend.map((l) => (
             <li key={l.label} className="flex items-center gap-1.5">
               <i aria-hidden="true" className="h-3 w-3 rounded-[4px]" style={{ background: l.color }} />
               {l.label}
             </li>
           ))}
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true">🐮</span>
+            {byModule ? 'Com gado (tom escuro)' : 'Com gado'}
+          </li>
           {data.waterPoints.length ? (
             <li className="flex items-center gap-1.5">
               <i aria-hidden="true" className="h-3 w-3 rounded-full bg-proj" />
@@ -77,7 +101,8 @@ export function Mapa() {
           onSelect={(id) => setSelectedId((cur) => (cur === id ? null : id))}
           styleOf={(id) => {
             const p = view.paddockById.get(id);
-            return p ? paddockStyle(p) : { fill: '#3A433E', text: '#EEF3EC' };
+            if (!p) return { fill: MAP_COLORS.unknown, text: '#EEF3EC' };
+            return byModule ? moduleStyle(p, fv.moduleOf.get(id)?.color ?? null) : paddockStyle(p);
           }}
         />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-label="Minha posição">

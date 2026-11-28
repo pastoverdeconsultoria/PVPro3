@@ -329,6 +329,11 @@ Pedido do Lucas: o perímetro estava somando na área e dobrando a fazenda ("eu 
 - Fazenda já aberta com contorno gravado: não há como excluir piquete (o banco não libera `deleted_at` em `paddocks`). Contorna-se desmarcando "Área de pastejo" no Mapa; o "total do mapa" continua somando.
 - **Município**: Nominatim (OpenStreetMap), coordenada com 3 casas, uma consulta por fazenda (`src/lib/places.ts`). O campo saiu do cadastro; fazenda sem município é preenchida ao abrir. Em Fazendas dá para corrigir à mão. A CSP libera `nominatim.openstreetmap.org` e essa chamada usa `referrerPolicy: 'origin'`, exigência do serviço.
 
+### Mapa por módulo e gráfico de chuva (28 nov 2026)
+
+- Pedido do Lucas: no mapa, o módulo tem a sua cor, o piquete **ocupado é um tom mais escuro** da mesma cor e leva o **símbolo do boi**. Pasto sem módulo fica em cinza, com a mesma regra. A cor antiga (descanso) continua num seletor "Cor por: Módulo | Descanso"; sem módulo cadastrado vale só a de descanso. O boi aparece nos dois modos (`moduleStyle` e `paddockStyle` em `src/lib/farm/paddockStyle.ts`).
+- Gráfico de chuva refeito (o Lucas achou feio): SVG na largura real, escala em mm, barras verticais, normal como linha contínua, número em cima da barra (`src/components/RainMonthsChart.tsx`).
+
 ## Achados da revisão do simulador (Claude, 15 nov 2026, não decididos)
 
 Vêm da leitura do código, sem execução.

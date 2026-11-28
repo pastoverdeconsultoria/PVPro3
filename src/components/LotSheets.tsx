@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { pastureFraction } from '../lib/calc/supplement';
 import type { LotView } from '../lib/farm/farmView';
 import { paddockStatusText } from '../lib/farm/paddockStyle';
 import { nf, parseNum } from '../lib/format';
@@ -188,14 +189,17 @@ export function WeighSheet({ lot, onClose }: { lot: LotView; onClose: () => void
 type ChangeKind = 'entrada' | 'saida' | 'transferir' | 'categoria' | 'suplemento';
 const CHANGE_LABEL: Record<ChangeKind, string> = { entrada: 'Entrada', saida: 'Saída', transferir: 'Transferir', categoria: 'Categoria', suplemento: 'Suplemento' };
 
-/** Alteração do lote: animais que entram ou saem, troca de categoria e suplemento. */
-export function ChangeSheet({ lot, onClose }: { lot: LotView; onClose: () => void }) {
+/**
+ * Alteração do lote: animais que entram ou saem, troca de categoria e suplemento.
+ * Com `supplement`, abre direto no suplemento, sem as outras opções.
+ */
+export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView; supplement?: boolean; onClose: () => void }) {
   const addEvent = useApp((s) => s.addEvent);
   const transferAnimals = useApp((s) => s.transferAnimals);
   const fv = useFarmView();
   const others = fv?.view.lots.filter((l) => l.lot.id !== lot.lot.id) ?? [];
   const [toLot, setToLot] = useState('');
-  const [kind, setKind] = useState<ChangeKind>('entrada');
+  const [kind, setKind] = useState<ChangeKind>(supplement ? 'suplemento' : 'entrada');
   const [heads, setHeads] = useState('');
   const [weight, setWeight] = useState('');
   const [reason, setReason] = useState('');
@@ -223,7 +227,7 @@ export function ChangeSheet({ lot, onClose }: { lot: LotView; onClose: () => voi
   };
 
   return (
-    <Sheet title={`Alterar ${lot.lot.name}`} onClose={onClose}>
+    <Sheet title={supplement ? `Suplemento do ${lot.lot.name}` : `Alterar ${lot.lot.name}`} onClose={onClose}>
       <form
         className="flex flex-col gap-3.5"
         onSubmit={(e) => {
@@ -231,7 +235,7 @@ export function ChangeSheet({ lot, onClose }: { lot: LotView; onClose: () => voi
           void submit();
         }}
       >
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de alteração">
+        <div className={`flex flex-wrap gap-2 ${supplement ? 'hidden' : ''}`} hidden={supplement} role="group" aria-label="Tipo de alteração">
           {(Object.keys(CHANGE_LABEL) as ChangeKind[]).map((k) => (
             <button
               key={k}
@@ -315,7 +319,7 @@ export function ChangeSheet({ lot, onClose }: { lot: LotView; onClose: () => voi
             label="Suplemento (% do peso vivo por dia)"
             hint={
               Number.isFinite(pctNum) && pctNum > 0
-                ? `${nf((pctNum / 100) * lot.weightKg, 2)} kg por cabeça por dia, com o peso atual. Use 0 para suspender.`
+                ? `${nf((pctNum / 100) * lot.weightKg, 2)} kg por cabeça por dia, com o peso atual. O lote passa a contar ${nf(lot.ua * pastureFraction(pctNum), 0)} UA de pasto (rebanho: ${nf(lot.ua, 0)} UA). Use 0 para suspender.`
                 : 'Ex.: 0,3 para proteinado, 1 para semiconfinamento. Use 0 para suspender.'
             }
           >

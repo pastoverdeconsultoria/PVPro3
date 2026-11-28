@@ -9,7 +9,8 @@ import { gmdText, nf } from '../lib/format';
 import { formatBr, formatDayMonth } from '../lib/lots/dates';
 import { useApp, useCanEdit, useFarmView } from '../state/AppContext';
 
-type Open = { kind: 'novo' } | { kind: 'importar' } | { kind: 'mover' | 'pesar' | 'alterar' | 'historico'; lotId: string } | null;
+type CardAction = 'mover' | 'pesar' | 'alterar' | 'suplemento' | 'historico';
+type Open = { kind: 'novo' } | { kind: 'importar' } | { kind: CardAction; lotId: string } | null;
 
 export function Rebanho() {
   const fv = useFarmView();
@@ -112,15 +113,17 @@ export function Rebanho() {
       {open?.kind === 'mover' && current ? <MoveSheet lotId={current.lot.id} onClose={close} /> : null}
       {open?.kind === 'pesar' && current ? <WeighSheet lot={current} onClose={close} /> : null}
       {open?.kind === 'alterar' && current ? <ChangeSheet lot={current} onClose={close} /> : null}
+      {open?.kind === 'suplemento' && current ? <ChangeSheet lot={current} supplement onClose={close} /> : null}
       {open?.kind === 'historico' && current ? <HistorySheet lot={current} onClose={close} /> : null}
     </div>
   );
 }
 
-function LotCard({ l, where, canEdit, onOpen }: { l: LotView; where: string; canEdit: boolean; onOpen: (kind: 'mover' | 'pesar' | 'alterar' | 'historico') => void }) {
+function LotCard({ l, where, canEdit, onOpen }: { l: LotView; where: string; canEdit: boolean; onOpen: (kind: CardAction) => void }) {
   const inPaddock = l.location.kind === 'no_piquete';
   const empty = l.heads <= 0;
   const supplKg = l.supplPct > 0 ? (l.supplPct / 100) * l.weightKg : 0;
+  const supplText = supplKg > 0 ? `${nf(supplKg, 2)} kg por cabeça por dia${differs(l.ua, l.uap) ? ` · ${nf(l.uap, 0)} UA de pasto` : ''}` : '';
 
   return (
     <section className="card flex flex-col gap-3" aria-label={l.lot.name}>
@@ -155,10 +158,16 @@ function LotCard({ l, where, canEdit, onOpen }: { l: LotView; where: string; can
           <dt className="k text-xs">GMD kg/dia</dt>
         </div>
       </dl>
-      {supplKg > 0 ? (
-        <p className="k m-0 text-xs">
-          Suplemento: {nf(supplKg, 2)} kg por cabeça por dia{differs(l.ua, l.uap) ? ` · ${nf(l.uap, 0)} UA de pasto` : ''}.
-        </p>
+      {canEdit ? (
+        <button type="button" className="btn h-auto w-full justify-between gap-3 !rounded-[14px] px-3.5 py-2 text-left" disabled={empty} onClick={() => onOpen('suplemento')}>
+          <span className="flex min-w-0 flex-col">
+            <span>Suplemento</span>
+            <span className={`text-xs font-normal ${supplText ? 'text-lime' : 'text-muted'}`}>{supplText || 'nenhum registrado'}</span>
+          </span>
+          <Icon name="plus" />
+        </button>
+      ) : supplText ? (
+        <p className="k m-0 text-xs">Suplemento: {supplText}.</p>
       ) : null}
 
       <div className={`mt-auto grid gap-2 pt-1 ${canEdit ? 'grid-cols-2 min-[400px]:grid-cols-4' : 'grid-cols-3'}`}>

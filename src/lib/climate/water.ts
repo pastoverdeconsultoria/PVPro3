@@ -28,16 +28,14 @@ export function etoHargreaves(latDeg: number, date: IsoDate, tmin: number, tmax:
 }
 
 /**
- * Kc do pasto por mês (0 = janeiro), como no simulador: 0,6 de junho a agosto,
- * 1,2 de dezembro a fevereiro, 0,9 nos demais. No hemisfério norte o calendário
- * é deslocado seis meses.
+ * Kc do pasto, igual o ano todo. O simulador usava 0,6 no inverno e 1,2 no
+ * verão, o que reduzia a demanda justamente na seca e escondia a falta de água:
+ * com clima real, a seca aparecia sustentando 85% das águas. Em 28 nov 2026 o
+ * Lucas informou que sustenta cerca de 50%. Com Kc 1,0 e sem a memória do
+ * crescimento, a conta dá 56% em Itapetinga (2017 a 2025). Muda de lugar para
+ * lugar, conforme a chuva.
  */
-export function kcOf(month: number, latDeg: number): number {
-  const m = latDeg < 0 ? month : (month + 6) % 12;
-  if (m >= 5 && m <= 7) return 0.6;
-  if (m === 11 || m <= 1) return 1.2;
-  return 0.9;
-}
+export const KC_PASTURE = 1;
 
 export type Scenario = 0 | 1 | 2;
 export const SCENARIOS: { label: string; quantile: number }[] = [
@@ -182,7 +180,7 @@ export function monthSeries(
       }
       const real = d <= today ? realRain.get(d) : undefined;
       const mm = real ?? w.rain;
-      const em = etoHargreaves(series.lat, d, w.tmin, w.tmax) * kcOf(r.month, series.lat);
+      const em = etoHargreaves(series.lat, d, w.tmin, w.tmax) * KC_PASTURE;
       const available = soil + mm;
       const er = Math.min(available, em * Math.min(1, available / (0.5 * cad)));
       soil = Math.min(cad, available - er);

@@ -30,8 +30,12 @@ export const PROJECTION = {
   nDays: 60,
   /** Teto físico de M, kg MS/ha/dia. Meta acima disso não é alcançável nem com adubo. */
   mCeiling: 250,
-  /** Peso do mês corrente na memória do crescimento quando M não é calibrado. */
-  defaultMemory: 0.4,
+  /**
+   * Peso do mês corrente na memória do crescimento quando M não é calibrado.
+   * 1 = sem memória, como na equação: o simulador usava 0,4, que levava o
+   * crescimento das águas para dentro da seca.
+   */
+  defaultMemory: 1,
 } as const;
 
 /** Temperatura base do capim: 15,5 °C para decumbens e humidícola, 16,5 °C para os demais. */

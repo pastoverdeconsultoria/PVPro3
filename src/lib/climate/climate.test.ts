@@ -8,7 +8,7 @@ import { moduleViews } from '../farm/modules';
 import { addDays } from '../lots/dates';
 import type { LotEvent } from '../lots/types';
 import { dayAt, mergeDaily, roundCoord, type ClimateSeries } from './openMeteo';
-import { buildScenarios, etoHargreaves, fhOf, kcOf, monthOffset, monthSeries, weatherOn, type MonthClimate } from './water';
+import { buildScenarios, etoHargreaves, fhOf, KC_PASTURE, monthOffset, monthSeries, weatherOn, type MonthClimate } from './water';
 
 const TODAY = '2026-11-15';
 
@@ -27,10 +27,8 @@ describe('evapotranspiração e Kc', () => {
     expect(etoHargreaves(-15, '2026-12-15', 25, 25)).toBe(0);
   });
 
-  it('Kc: 0,6 de junho a agosto, 1,2 de dezembro a fevereiro, 0,9 no resto; no norte desloca seis meses', () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((m) => kcOf(m, -15))).toEqual([1.2, 1.2, 0.9, 0.9, 0.9, 0.6, 0.6, 0.6, 0.9, 0.9, 0.9, 1.2]);
-    expect(kcOf(0, 15)).toBe(0.6);
-    expect(kcOf(6, 15)).toBe(1.2);
+  it('o Kc do pasto é o mesmo o ano todo, para a demanda da seca não encolher', () => {
+    expect(KC_PASTURE).toBe(1);
   });
 });
 

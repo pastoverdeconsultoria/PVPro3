@@ -83,8 +83,7 @@ Princípio central, herdado do que o simulador acertou e do que o PV Pro errou v
 - Dados pelo **centroide** da fazenda, como no PV Pro: Open-Meteo (ERA5) para histórico de Tmax, Tmin e chuva. Não depende de pluviômetro para o histórico.
 - **Chuva real** registrada (pluviômetro ou vaqueiro) tem prioridade sobre a estimada do dia. Gráfico com os dois, marcando qual é qual.
 - No simulador o clima é **sintético e determinístico** (`rnd` com seed, normais de Itapetinga). Substituir pela API real.
-- ETo por Hargreaves-Samani (precisa de latitude e Tmax/Tmin). Balanço hídrico diário simples com CAD de 75 mm e Kc mensal (0,6 de mai a jul; 1,2 em nov e de dez a fev; 0,9 nos demais; hemisfério sul).
-- **Divergência achada em 17 nov 2026, não decidida pelo Lucas:** os meses do Kc acima não batem com o código do simulador que ele aprovou. O código usa mês contado a partir de zero (`m>=5&&m<=7`, `m===11||m<=1`), o que dá **0,6 de junho a agosto e 1,2 de dezembro a fevereiro**. O app segue o código do simulador (`kcOf` em `src/lib/climate/water.ts`), que é o que rodou e faz sentido para a seca da Bahia. Se o Lucas quiser maio a julho, é trocar três números.
+- ETo por Hargreaves-Samani (precisa de latitude e Tmax/Tmin). Balanço hídrico diário simples com CAD de 75 mm e **Kc 1,0 o ano todo** (`KC_PASTURE`), desde 28 nov 2026. O simulador usava Kc mensal (0,6 no inverno, 1,2 no verão).
 
 ## Projeção de capacidade de suporte
 
@@ -101,7 +100,7 @@ eficiência de pastejo = 50%
 ```
 
 - **M de referência:** 40 (extensivo) e 105 (adubado). Vem da prática do Lucas e da tabela que ele enviou (extensivas 30–80; adubadas 100–180; 1º ano após cultivo adubado 150–250).
-- **M calibrado** no histórico por mínimos quadrados, com memória por suavização exponencial (peso `w` escolhido por menor SSE entre 1 e 0,2). Só calibra com 6 ou mais meses de observação. Mostrar o erro médio. Opção de alternar entre M calibrado e M de referência.
+- **M calibrado** no histórico por mínimos quadrados, com memória por suavização exponencial (peso `w` escolhido por menor SSE entre 1 e 0,2). Só calibra com 6 ou mais meses de observação. Mostrar o erro médio. Opção de alternar entre M calibrado e M de referência. **No M de referência não há memória** (peso 1), desde 28 nov 2026; no calibrado o peso escolhido pode trazê-la de volta.
 - Cenários de chuva seco (75%), normal e chuvoso (125%). Hoje são **multiplicadores simulados**; trocar por quantis de chuva histórica real quando houver ERA5.
 - **Conta inversa de N:** dada a meta de UA/ha, `need = meta × 11,25 / eficiência`; déficit = need − P; `kg N/ha = déficit × dias / (RN × FH)`. Sem dose quando FH < 0,5 (sem água, adubo não responde; a tela diz isso). Aviso de teto físico quando a meta passa de M_teto = 250.
 - N aplicado (registro de adubação, com data) tem efeito distribuído em 60 dias.
@@ -246,7 +245,7 @@ O cálculo de lotação está escrito e testado, em TypeScript puro (`src/lib/ca
 Em 16 nov 2026 o Lucas disse "Continue. Faça tudo que tem pra fazer". Foi feito e testado (ver `README.md`):
 
 - **Clima pelo centroide** (Open-Meteo, direto do navegador, sem chave). A coordenada vai arredondada para duas casas (~1 km). Dez anos de ERA5 mais 92 dias recentes e 7 de previsão, guardados no aparelho por 6 horas.
-- **Projeção**, portada do simulador com as mesmas fórmulas e a mesma memória do crescimento (peso 0,4 quando não calibrado). M calibrado existe e só aparece com 6 meses de lotação registrada; a tela deixa alternar para o M de referência e explica que o calibrado mede o manejo.
+- **Projeção**, portada do simulador com as mesmas fórmulas (a memória do crescimento e o Kc mensal saíram em 28 nov 2026, ver "Seca na projeção"). M calibrado existe e só aparece com 6 meses de lotação registrada; a tela deixa alternar para o M de referência e explica que o calibrado mede o manejo.
 - **Cenários de chuva pelo histórico real**, no lugar dos multiplicadores de 75% e 125%: para cada mês do ano, o ano do quantil 20% (seco), a mediana (normal) e o quantil 80% (chuvoso) dos últimos dez anos; o futuro repete os dias reais desse ano. Decisão do Claude, pode ser revista (os quantis e o número de anos são parâmetros).
 - **Dose de N**, registro de adubação por piquete e aviso no Painel acima de 5% da capacidade do mês.
 - **Fila de trocas**, **transferência entre lotes**, **renomear fazenda**, **dar e tirar acesso por e-mail** (só o dono; a pessoa precisa já ter conta) e **consultor registrando sem sinal** (fila no aparelho para mudança, registros do lote, lote novo, transferência e chuva; ações de escritório continuam exigindo sinal).
@@ -335,6 +334,17 @@ Pedido do Lucas: o perímetro estava somando na área e dobrando a fazenda ("eu 
 - Gráfico de chuva refeito (o Lucas achou feio): SVG na largura real, escala em mm, barras verticais, normal como linha contínua, número em cima da barra (`src/components/RainMonthsChart.tsx`).
 
 O cartão do lote no Rebanho tem o botão **Suplemento** (pedido do Lucas em 28 nov 2026, que não achava a entrada dentro de "Alterar"). Mostra kg por cabeça por dia e UA de pasto, nunca o percentual de capim substituído.
+
+### Seca na projeção e revisão da equação (28 nov 2026)
+
+O Lucas informou que **na seca o pasto sustenta cerca de 50% do que sustenta nas águas**. A conta do simulador dava 85% com clima real de Itapetinga (2017 a 2025): o Kc 0,6 do inverno reduzia a demanda justamente na seca e a memória (peso 0,4) levava o crescimento das águas para dentro dela. Mudou para **Kc 1,0 o ano todo e sem memória no M de referência**; a equação (PPR, FH, M, N) não mudou. Resultado no mesmo ponto: 56% nos anos reais e 52% nos 12 meses projetados no cenário normal. Depende do lugar (Itamaraju 61%, Feira de Santana 71%, Barreiras 3%), porque segue a chuva. Os 50% são a experiência dele para a região dele, não um valor forçado no cálculo.
+
+**Achados da revisão ainda não decididos:**
+1. M 105 já é de pasto adubado; somar N × RN em módulo adubado pode contar o adubo duas vezes (40 kg de N somam ~0,77 UA/ha por 60 dias).
+2. A dose de N não considera temperatura nem tem teto ou custo (meta de 2 UA/ha no extensivo pede mais de 300 kg de N/ha/ano).
+3. Cenários montados mês a mês: o "seco" fica mais seco que o pior ano real, e "chuvoso" e "normal" quase empatam.
+4. M calibrado mede o manejo, não o pasto.
+5. Propostas, na ordem: separar M e N; capacidade em cabeças por mês (quantas tirar e até quando); testar nos anos reais; dose de N com custo; trocar M calibrado por "aproveitamento" (praticado ÷ projetado); guardar a projeção de cada mês para medir o erro; depois, balanço de estoque forrageiro.
 
 ## Achados da revisão do simulador (Claude, 15 nov 2026, não decididos)
 

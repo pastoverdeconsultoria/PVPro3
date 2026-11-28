@@ -44,7 +44,7 @@ function RenameFarm({ name: current, municipality: currentCity }: { name: string
       <h2 className="h2">Dados da fazenda aberta</h2>
       <div className="grid gap-3 desk:grid-cols-2">
         <Field label="Nome">{(id) => <input id={id} className="in" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-        <Field label="Município">{(id) => <input id={id} className="in" value={municipality} placeholder="Cidade, UF" onChange={(e) => setMunicipality(e.target.value)} />}</Field>
+        <Field label="Município" hint="Preenchido pela posição da fazenda. Corrija se cair no município vizinho.">{(id) => <input id={id} className="in" value={municipality} placeholder="Cidade, UF" onChange={(e) => setMunicipality(e.target.value)} />}</Field>
       </div>
       <ErrorText>{error}</ErrorText>
       <Actions>

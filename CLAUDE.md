@@ -320,6 +320,15 @@ Pedido do Lucas ("rebanho aceita csv?" → sim, com modelo para baixar). Rebanho
 - Lê ponto e vírgula, vírgula e tabulação, aspas, vírgula decimal, data dia/mês/ano e o CSV em Windows-1252 que o Excel em português salva. `.xlsx` recebe a instrução de salvar como CSV.
 - Código: `src/lib/lots/herdCsv.ts` (puro, com teste) e `src/components/ImportHerdSheet.tsx`.
 
+### Contorno fora da conta e município pela posição (28 nov 2026)
+
+Pedido do Lucas: o perímetro estava somando na área e dobrando a fazenda ("eu preciso que o perímetro não entre na conta"), e a cidade não deve ser digitada, e sim tirada do centroide.
+
+- `src/lib/kml/extras.ts` marca como **contorno** o polígono que tem piquetes dentro cobrindo pelo menos 45% dele, ou a maioria dos outros, ou que tem nome de perímetro ("Perímetro", "Área total", "Área do imóvel", "Limite") com algum dentro. Marca como **repetido** o segundo desenho no mesmo lugar. Reserva, represa e sede dentro de um pasto não fazem dele um contorno.
+- O que fica de fora **não vira piquete nem é gravado**. A tela lista em "Ficaram de fora" com o botão Incluir; cada piquete tem "Não é piquete". Se ainda sobrar sobreposição acima de 3%, a tela avisa soma × área coberta.
+- Fazenda já aberta com contorno gravado: não há como excluir piquete (o banco não libera `deleted_at` em `paddocks`). Contorna-se desmarcando "Área de pastejo" no Mapa; o "total do mapa" continua somando.
+- **Município**: Nominatim (OpenStreetMap), coordenada com 3 casas, uma consulta por fazenda (`src/lib/places.ts`). O campo saiu do cadastro; fazenda sem município é preenchida ao abrir. Em Fazendas dá para corrigir à mão. A CSP libera `nominatim.openstreetmap.org` e essa chamada usa `referrerPolicy: 'origin'`, exigência do serviço.
+
 ## Achados da revisão do simulador (Claude, 15 nov 2026, não decididos)
 
 Vêm da leitura do código, sem execução.

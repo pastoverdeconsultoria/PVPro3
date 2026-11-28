@@ -38,13 +38,13 @@ describe('cabeçalhos de segurança do site', () => {
   const config = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
   const all = Object.fromEntries(config.headers.find((h) => h.source === '/(.*)')!.headers.map((h) => [h.key, h.value]));
 
-  it('a política de conteúdo só deixa rodar código do próprio site e falar com o banco e o clima', () => {
+  it('a política de conteúdo só deixa rodar código do próprio site e falar com o banco, o clima e o município', () => {
     const csp = Object.fromEntries(all['Content-Security-Policy'].split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
     expect(csp['script-src']).toEqual(["'self'"]);
     expect(csp['default-src']).toEqual(["'self'"]);
     expect(csp['object-src']).toEqual(["'none'"]);
     expect(csp['frame-ancestors']).toEqual(["'none'"]);
-    expect(csp['connect-src']).toEqual(["'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://api.open-meteo.com', 'https://archive-api.open-meteo.com']);
+    expect(csp['connect-src']).toEqual(["'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://api.open-meteo.com', 'https://archive-api.open-meteo.com', 'https://nominatim.openstreetmap.org']);
     expect(all['Content-Security-Policy']).not.toMatch(/unsafe-eval|\*;| \* /);
   });
 

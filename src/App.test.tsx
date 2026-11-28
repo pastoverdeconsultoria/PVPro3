@@ -101,8 +101,8 @@ describe('abertura de fazenda pelo KML', () => {
     const file = new File([exampleKml()], 'fazenda.kml', { type: 'application/vnd.google-earth.kml+xml' });
     await user.upload(screen.getByLabelText('Arquivo KML ou KMZ'), file);
 
-    const resumo = await screen.findByText(/13 polígonos/);
-    expect(resumo.textContent).toMatch(/fazenda\.kml: 13 polígonos, [\d.,]+ ha no total, 6 bebedouros\./);
+    const resumo = await screen.findByText(/13 piquetes/);
+    expect(resumo.textContent).toMatch(/fazenda\.kml: 13 piquetes, [\d.,]+ ha no total, 6 bebedouros\./);
     // A reserva vem desmarcada como pastejo, e a área útil exclui ela.
     const conferir = screen.getByRole('region', { name: 'Conferir e abrir' });
     expect(within(conferir).getByText('12 de 13')).toBeTruthy();

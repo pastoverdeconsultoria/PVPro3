@@ -1,4 +1,5 @@
 import type { NewFarm } from '../../data/types';
+import { findExtras, type ExtraReason } from '../kml/extras';
 import {
   grazingCentroid,
   toGeoJsonPolygon,
@@ -18,13 +19,19 @@ export interface PaddockDraft {
   name: string;
   grazing: boolean;
   species: string | null;
+  /** Vira piquete. Falso para contorno e polígono repetido, até o usuário dizer o contrário. */
+  include: boolean;
+  /** Por que o app deixou de fora, se deixou. */
+  extra: ExtraReason | null;
 }
 
 export function draftsFromImport(imp: KmlImport): PaddockDraft[] {
-  return imp.paddocks.map((p) => ({ source: p, name: cleanPaddockName(p.name), grazing: p.grazing, species: null }));
+  const extras = findExtras(imp.paddocks);
+  return imp.paddocks.map((p, i) => ({ source: p, name: cleanPaddockName(p.name), grazing: p.grazing, species: null, include: !extras[i], extra: extras[i] }));
 }
 
-export function draftTotals(drafts: readonly PaddockDraft[]) {
+export function draftTotals(all: readonly PaddockDraft[]) {
+  const drafts = all.filter((d) => d.include);
   const grazing = drafts.filter((d) => d.grazing);
   return {
     count: drafts.length,
@@ -32,6 +39,11 @@ export function draftTotals(drafts: readonly PaddockDraft[]) {
     totalHa: drafts.reduce((s, d) => s + d.source.areaHa, 0),
     grazingHa: grazing.reduce((s, d) => s + d.source.areaHa, 0),
   };
+}
+
+/** Centroide da área de pastejo que vai virar piquete: é o ponto do clima e do município. */
+export function draftCentroid(drafts: readonly PaddockDraft[]) {
+  return grazingCentroid(drafts.filter((d) => d.include).map((d) => ({ outer: d.source.outer, grazing: d.grazing })));
 }
 
 /** Monta a fazenda para gravar, com os ids gerados no aparelho. Devolve o erro em texto se faltar algo. */
@@ -42,10 +54,11 @@ export function buildNewFarm(
   const name = input.name.trim();
   if (!name) return { ok: false, error: 'Dê um nome à fazenda.' };
   if (!input.drafts.length) return { ok: false, error: 'Escolha o arquivo KML ou KMZ da fazenda.' };
-  if (!input.drafts.some((d) => d.grazing)) return { ok: false, error: 'Marque pelo menos um piquete como pastejo.' };
+  const drafts = input.drafts.filter((d) => d.include);
+  if (!drafts.some((d) => d.grazing)) return { ok: false, error: 'Marque pelo menos um piquete como pastejo.' };
 
   const seen = new Set<string>();
-  for (const d of input.drafts) {
+  for (const d of drafts) {
     const n = d.name.trim();
     if (!n) return { ok: false, error: 'Há piquete sem nome.' };
     if (seen.has(n.toLowerCase())) return { ok: false, error: `Dois piquetes com o nome "${n}". Dê nomes diferentes.` };
@@ -61,9 +74,9 @@ export function buildNewFarm(
         name,
         municipality: input.municipality.trim() || null,
         // O clima é buscado pelo centroide da área de pastejo.
-        centroid: grazingCentroid(input.drafts.map((d) => ({ outer: d.source.outer, grazing: d.grazing }))),
+        centroid: draftCentroid(drafts),
       },
-      paddocks: input.drafts.map((d, i) => ({
+      paddocks: drafts.map((d, i) => ({
         id: newId(),
         farmId,
         name: d.name.trim(),

@@ -25,6 +25,7 @@ import { checkChange, planMove, planRemoval, planRestore, type Result } from '..
 import { addDays, formatBr, isIsoDate, todayLocal, type IsoDate } from '../lib/lots/dates';
 import { deriveLot, orderEvents, stateAt } from '../lib/lots/deriveLot';
 import type { LotEvent } from '../lib/lots/types';
+import type { Places } from '../lib/places';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -92,6 +93,8 @@ export interface AppState {
   refresh(): Promise<void>;
 
   createFarm(input: NewFarm): Promise<Result<void>>;
+  /** Município em que cai a posição, ou null quando não deu para descobrir. */
+  findMunicipality(centroid: { lat: number; lon: number }): Promise<string | null>;
   updatePaddock(paddockId: string, patch: PaddockPatch): Promise<Result<void>>;
   /** Tira a área grudada no nome dos piquetes ("A1 — 15.7 ha" vira "A1"). Devolve quantos mudaram. */
   cleanPaddockNames(): Promise<Result<number>>;
@@ -159,6 +162,8 @@ export interface StoreDeps {
   auth: Auth;
   /** Fonte de clima. Sem ela, as telas de clima e projeção avisam que não há dado. */
   climate?: ClimateApi;
+  /** Descobre o município pela posição. Sem ele, o município fica em branco. */
+  places?: Places;
   /** Relógio, trocável nos testes. */
   now?: () => Date;
 }
@@ -193,8 +198,10 @@ function undoOp(d: FarmData, op: PendingOp): FarmData {
   return op.kind === 'events' ? { ...d, events } : { ...d, events, lots: d.lots.filter((l) => l.id !== op.lot.id) };
 }
 
-export function createAppStore({ repo, auth, climate: climateApi, now = () => new Date() }: StoreDeps): AppStore {
+export function createAppStore({ repo, auth, climate: climateApi, places, now = () => new Date() }: StoreDeps): AppStore {
   const today = () => todayLocal(now());
+  /** Fazendas em que o município já foi procurado nesta sessão: uma consulta por fazenda. */
+  const cityTried = new Set<string>();
 
   return createStore<AppState>()((set, get) => {
     /** Troca os dados da fazenda aberta e atualiza a cópia do aparelho. */
@@ -343,6 +350,17 @@ export function createAppStore({ repo, auth, climate: climateApi, now = () => ne
       await get().loadFarms();
     };
 
+    /** Fazenda sem município ganha o da posição, em segundo plano. Só quem edita grava. */
+    const fillMunicipality = async ({ farm, myRole }: FarmData) => {
+      if (!places || farm.municipality || !farm.centroid || myRole === 'viewer' || cityTried.has(farm.id)) return;
+      cityTried.add(farm.id);
+      const municipality = await places.municipality(farm.centroid);
+      // A pessoa pode ter trocado de fazenda ou preenchido à mão enquanto a consulta ia.
+      const open = get().data?.farm;
+      if (!municipality || open?.id !== farm.id || open.municipality) return;
+      await get().renameFarm({ name: open.name, municipality });
+    };
+
     return {
       phase: 'starting',
       user: null,
@@ -462,6 +480,7 @@ export function createAppStore({ repo, auth, climate: climateApi, now = () => ne
           set({ data, loading: false, staleSince: null });
           cache.saveFarm(user.id, data);
           if (outbox.length) void get().flushOutbox();
+          void fillMunicipality(data);
         } catch (e) {
           if (get().farmId !== farmId) return;
           // Sem sinal: fica a cópia. Recusa do servidor (ex.: acesso retirado): a cópia sai da tela.
@@ -492,6 +511,10 @@ export function createAppStore({ repo, auth, climate: climateApi, now = () => ne
           if (get().data) set({ loading: false, staleSince: get().staleSince ?? new Date().toISOString() });
           else set({ loading: false, loadError: message(e, 'Não deu para ler a fazenda.') });
         }
+      },
+
+      async findMunicipality(centroid) {
+        return (await places?.municipality(centroid)) ?? null;
       },
 
       async createFarm(input) {

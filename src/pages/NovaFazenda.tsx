@@ -1,10 +1,11 @@
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FarmMap, type MapShape } from '../components/FarmMap';
 import { ErrorText, Field, useAction } from '../components/ui';
-import { buildNewFarm, draftsFromImport, draftTotals, SPECIES, type PaddockDraft } from '../lib/farm/newFarm';
+import { buildNewFarm, draftCentroid, draftsFromImport, draftTotals, SPECIES, type PaddockDraft } from '../lib/farm/newFarm';
 import { nf } from '../lib/format';
-import { grazingCentroid, KmlError, type KmlImport } from '../lib/kml/parseKml';
+import { coveredAreaHa, type ExtraReason } from '../lib/kml/extras';
+import { KmlError, type KmlImport } from '../lib/kml/parseKml';
 import { readKml } from '../lib/kml/readKml';
 import { useApp } from '../state/AppContext';
 
@@ -18,12 +19,19 @@ function readBytes(file: File): Promise<ArrayBuffer> {
   });
 }
 
+const EXTRA_TEXT: Record<ExtraReason, string> = {
+  contorno: 'Contorno: há piquetes desenhados dentro dele',
+  repetido: 'Repetido: já há um polígono igual no mesmo lugar',
+};
+
 /** Abertura de fazenda pelo KML ou KMZ. Tela de escritório: é carregada sob demanda. */
 export default function NovaFazenda() {
   const createFarm = useApp((s) => s.createFarm);
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  const [municipality, setMunicipality] = useState('');
+  const findMunicipality = useApp((s) => s.findMunicipality);
+  // O município sai da posição; `undefined` enquanto se procura.
+  const [municipality, setMunicipality] = useState<string | null | undefined>(null);
   const [imp, setImp] = useState<KmlImport | null>(null);
   const [fileName, setFileName] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
@@ -54,15 +62,38 @@ export default function NovaFazenda() {
 
   const patch = (i: number, p: Partial<PaddockDraft>) => setDrafts((list) => list.map((d, k) => (k === i ? { ...d, ...p } : d)));
   const totals = draftTotals(drafts);
-  const centroid = useMemo(() => grazingCentroid(drafts.map((d) => ({ outer: d.source.outer, grazing: d.grazing }))), [drafts]);
+  const centroid = useMemo(() => draftCentroid(drafts), [drafts]);
+  const left = drafts.map((d, i) => ({ d, i })).filter((x) => !x.d.include);
+  // Sobreposição que sobrou depois de tirar contorno e repetido: a soma passa da área coberta.
+  const included = drafts.filter((d) => d.include);
+  const includedKey = drafts.map((d) => (d.include ? '1' : '0')).join('');
+  const covered = useMemo(() => coveredAreaHa(included.map((d) => d.source)), [imp, includedKey]);
+  const overlapHa = totals.totalHa - covered;
+
+  // Uma consulta por arquivo lido, e outra se mudar o que entra como piquete de forma a mover o ponto mais de ~1 km.
+  const placeKey = centroid ? `${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}` : '';
+  useEffect(() => {
+    if (!centroid) {
+      setMunicipality(null);
+      return;
+    }
+    let current = true;
+    setMunicipality(undefined);
+    void findMunicipality(centroid).then((m) => {
+      if (current) setMunicipality(m);
+    });
+    return () => {
+      current = false;
+    };
+  }, [placeKey, findMunicipality]);
   const shapes: MapShape[] = useMemo(
-    () => (imp ? imp.paddocks.map((p, i) => ({ id: String(i), name: p.name, rings: [p.outer, ...p.holes] })) : []),
-    [imp],
+    () => (imp ? imp.paddocks.map((p, i) => ({ id: String(i), name: p.name, rings: [p.outer, ...p.holes] })).filter((_, i) => includedKey[i] === '1') : []),
+    [imp, includedKey],
   );
   const points = useMemo(() => (imp ? imp.waterPoints.map((w) => ({ lat: w.position[1], lon: w.position[0] })) : []), [imp]);
 
   const submit = () => {
-    const built = buildNewFarm({ name, municipality, drafts, waterPoints: imp?.waterPoints ?? [] });
+    const built = buildNewFarm({ name, municipality: municipality ?? '', drafts, waterPoints: imp?.waterPoints ?? [] });
     if (!built.ok) {
       setError(built.error);
       return;
@@ -82,12 +113,9 @@ export default function NovaFazenda() {
 
       <section className="card flex flex-col gap-3.5" aria-label="Dados da fazenda">
         <h2 className="h2">1. Dados</h2>
-        <div className="grid gap-3.5 desk:grid-cols-2">
-          <Field label="Nome da fazenda">{(id) => <input id={id} className="in" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-          <Field label="Município (opcional)">
-            {(id) => <input id={id} className="in" value={municipality} onChange={(e) => setMunicipality(e.target.value)} placeholder="Cidade, UF" />}
-          </Field>
-        </div>
+        <Field label="Nome da fazenda" hint="O município é preenchido sozinho, pela posição do mapa.">
+          {(id) => <input id={id} className="in" value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
       </section>
 
       <section className="card flex flex-col gap-3.5" aria-label="Arquivo do mapa">
@@ -113,9 +141,19 @@ export default function NovaFazenda() {
         {imp ? (
           <>
             <p className="m-0 text-sm" role="status">
-              <b>{fileName}</b>: {totals.count} {totals.count === 1 ? 'polígono' : 'polígonos'}, {nf(totals.totalHa, 2)} ha no total
+              <b>{fileName}</b>: {totals.count} {totals.count === 1 ? 'piquete' : 'piquetes'}, {nf(totals.totalHa, 2)} ha no total
               {imp.waterPoints.length ? `, ${imp.waterPoints.length} ${imp.waterPoints.length === 1 ? 'bebedouro' : 'bebedouros'}` : ''}.
             </p>
+            {left.length ? (
+              <p className="note">
+                {left.length === 1 ? 'Um polígono ficou de fora' : `${left.length} polígonos ficaram de fora`} da área (contorno ou desenho repetido). Confira a lista abaixo dos piquetes.
+              </p>
+            ) : null}
+            {overlapHa > Math.max(1, 0.03 * totals.totalHa) ? (
+              <p className="note border-warn text-warn">
+                Ainda há polígonos um por cima do outro: a soma dá {nf(totals.totalHa, 1)} ha e a área coberta no mapa é de cerca de {nf(covered, 1)} ha. Tire os que sobram.
+              </p>
+            ) : null}
             {imp.ignored.lines ? (
               <p className="note">
                 {imp.ignored.lines === 1 ? 'Um caminho foi ignorado' : `${imp.ignored.lines} caminhos foram ignorados`}. No Google Earth, piquete precisa ser desenhado como polígono, não como caminho.
@@ -170,8 +208,8 @@ export default function NovaFazenda() {
             </Field>
           </div>
 
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {drafts.map((d, i) => (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Piquetes que entram">
+            {drafts.map((d, i) => !d.include ? null : (
               <li key={i} className={`flex flex-col gap-2.5 rounded-[14px] border bg-bg p-3 ${d.grazing ? 'border-line2' : 'border-line opacity-80'}`}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="k text-xs">{d.source.folder ?? 'Sem pasta'}</span>
@@ -186,13 +224,40 @@ export default function NovaFazenda() {
                     ))}
                   </select>
                 </div>
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
-                  <input type="checkbox" className="h-5 w-5 accent-[#C6F24E]" checked={d.grazing} onChange={(e) => patch(i, { grazing: e.target.checked })} />
-                  Área de pastejo
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
+                    <input type="checkbox" className="h-5 w-5 accent-[#C6F24E]" checked={d.grazing} onChange={(e) => patch(i, { grazing: e.target.checked })} />
+                    Área de pastejo
+                  </label>
+                  <button type="button" className="btn px-3 text-[13px]" aria-label={`Deixar ${d.name} de fora`} onClick={() => patch(i, { include: false })}>
+                    Não é piquete
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
+
+          {left.length ? (
+            <details className="rounded-[14px] border border-line2 p-3" open={left.length <= 5}>
+              <summary className="cursor-pointer font-display text-[16px] font-semibold">Ficaram de fora ({left.length})</summary>
+              <p className="k m-0 mt-1 text-xs">Não viram piquete nem somam área.</p>
+              <ul className="m-0 mt-2 flex list-none flex-col p-0" aria-label="Fora da área">
+                {left.map(({ d, i }) => (
+                  <li key={i} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-sm">
+                        {d.name} · {nf(d.source.areaHa, 2)} ha
+                      </span>
+                      <span className="k text-xs">{d.extra ? EXTRA_TEXT[d.extra] : 'Tirado por você'}</span>
+                    </span>
+                    <button type="button" className="btn shrink-0 px-3 text-[13px]" aria-label={`Incluir ${d.name} como piquete`} onClick={() => patch(i, { include: true })}>
+                      Incluir
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
       ) : null}
 
@@ -204,7 +269,7 @@ export default function NovaFazenda() {
               <dd className="big m-0 mt-1 text-[24px] text-lime">{nf(totals.grazingHa, 2)} ha</dd>
             </div>
             <div>
-              <dt className="k text-xs">Área total do arquivo</dt>
+              <dt className="k text-xs">Área total</dt>
               <dd className="big m-0 mt-1 text-[24px]">{nf(totals.totalHa, 2)} ha</dd>
             </div>
             <div>
@@ -214,8 +279,13 @@ export default function NovaFazenda() {
               </dd>
             </div>
             <div>
-              <dt className="k text-xs">Centroide (clima)</dt>
-              <dd className="m-0 mt-1 text-sm">{centroid ? `${nf(centroid.lat, 4)}; ${nf(centroid.lon, 4)}` : '—'}</dd>
+              <dt className="k text-xs">Município (pelo centroide)</dt>
+              <dd className="m-0 mt-1 text-sm" role="status">
+                {municipality === undefined ? 'Procurando…' : municipality ?? 'Não achei agora; o app tenta de novo ao abrir.'}
+                <span className="k block text-xs">
+                  {centroid ? `${nf(centroid.lat, 4)}; ${nf(centroid.lon, 4)}` : '—'} · © OpenStreetMap
+                </span>
+              </dd>
             </div>
           </dl>
         ) : null}

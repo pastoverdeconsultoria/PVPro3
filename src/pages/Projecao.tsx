@@ -79,7 +79,7 @@ export function Projecao() {
   const worstCap = sc.capacity[1].get(worst) ?? 0;
   const excessUa = Math.max(0, (sc.current - worstCap) * sc.areaHa);
   const asIs = new Set(sc.units.map((u) => u.condition));
-  const asIsText = !two ? 'pelo M calibrado' : asIs.size > 1 ? 'com cada módulo na condição marcada' : asIs.has('adubada') ? 'como pasto adubado' : 'como pasto sem adubo';
+  const asIsText = !two ? 'pelo M calibrado' : asIs.size > 1 ? 'com cada módulo na condição marcada' : asIs.has('adubada') ? 'como pasto adubado' : 'como pasto sem adubação';
   const noScenario = scenarios.analog[1].every((y) => y == null);
   const anyCalibrated = model.units.some((u) => u.mCalibrated != null);
 
@@ -199,13 +199,12 @@ export function Projecao() {
               <li key={k} className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-t-0">
                 <span className="flex min-w-0 flex-col">
                   <span className="font-display text-[16px] font-semibold">{shortMonth(m, year)}</span>
-                  {/* Duas linhas de propósito: numa só, a 360 px, o "PPR" ficava sozinho no fim. */}
-                  <span className="k text-xs">
+                  {/* Uma informação por linha: ao lado das duas colunas, a 360 px, juntas quebravam no meio. */}
+                  <span className="k whitespace-nowrap text-xs">
                     {nf(m.rain, 0)} mm · {Number.isNaN(m.T) ? '—' : `${nf(m.T, 1)}°`}
                   </span>
-                  <span className="k text-xs">
-                    PPR {nf(sc.ppr.get(k) ?? 0, 2)} · FH {nf(m.FH, 2)}
-                  </span>
+                  <span className="k whitespace-nowrap text-xs">PPR {nf(sc.ppr.get(k) ?? 0, 2)}</span>
+                  <span className="k whitespace-nowrap text-xs">FH {nf(m.FH, 2)}</span>
                 </span>
                 <span className="flex shrink-0 gap-3">
                   {sc.series.map((s) => {
@@ -252,7 +251,7 @@ export function Projecao() {
                     <span className="flex min-w-0 flex-col">
                       <span className="font-display text-[16px] font-semibold">{shortMonth(r.month, year)}</span>
                       <span className="k text-xs">
-                        sem adubo novo: {nf(r.capacity, 2)}
+                        sem adubação nova: {nf(r.capacity, 2)}
                         {lack > 0.005 ? <span className="text-warn"> · falta {nf(lack, 2)}</span> : ' · cabe'}
                       </span>
                       {r.blocked && lack > 0.005 ? <span className="text-xs text-warn">déficit hídrico: N não responde · {nf(r.deficitUa, 0)} UA por outra via</span> : null}
@@ -281,7 +280,7 @@ export function Projecao() {
               </div>
             </dl>
             <p className="k m-0 text-xs">
-              Conta inversa: produção que a meta exige (meta × 11,25 kg MS ÷ {PROJECTION.efficiency * 100}% de eficiência) menos o que o pasto dá {two ? 'sem adubo (M da projeção sem adubo, mais o N já registrado)' : 'pelo M calibrado, com o N já registrado'}, dividida pela resposta ao N ({PROJECTION.rn} kg MS/kg N × FH). Com ETR/ETM abaixo de 0,5 a dose não é calculada.
+              Conta inversa: produção que a meta exige (meta × 11,25 kg MS ÷ {PROJECTION.efficiency * 100}% de eficiência) menos o que o pasto dá {two ? 'sem adubação (M da projeção sem adubação, mais o N já registrado)' : 'pelo M calibrado, com o N já registrado'}, dividida pela resposta ao N ({PROJECTION.rn} kg MS/kg N × FH). Com ETR/ETM abaixo de 0,5 a dose não é calculada.
             </p>
           </>
         )}
@@ -292,7 +291,7 @@ export function Projecao() {
           <h2 className="h2">Parâmetros</h2>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Qual M usar">
             <button type="button" className={`chip min-h-[44px] cursor-pointer ${!model.calibratedView ? 'chip-on' : 'bg-transparent'}`} aria-pressed={!model.calibratedView} onClick={() => setUseCalibrated(false)}>
-              Sem adubo e adubado
+              Sem adubação e adubado
             </button>
             <button type="button" className={`chip min-h-[44px] cursor-pointer ${model.calibratedView ? 'chip-on' : 'bg-transparent'}`} aria-pressed={useCalibrated && anyCalibrated} disabled={!anyCalibrated} onClick={() => setUseCalibrated(true)}>
               M calibrado
@@ -317,7 +316,7 @@ export function Projecao() {
                 </span>
               ) : (
                 <span className="text-sm">
-                  Sem adubo: M <b>{nf(u.curves.extensiva.m, 0)}</b> · Adubado: M <b>{nf(u.curves.adubada.m, 0)}</b> · marcado como {CONDITION_LABEL[u.condition].toLowerCase()}
+                  Sem adubação: M <b>{nf(u.curves.extensiva.m, 0)}</b> · Adubado: M <b>{nf(u.curves.adubada.m, 0)}</b> · marcado como {CONDITION_LABEL[u.condition].toLowerCase()}
                 </span>
               )}
               <span className="k text-xs">
@@ -329,7 +328,7 @@ export function Projecao() {
           ))}
         </ul>
         <p className="k m-0 text-xs">
-          M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubo e 105 adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
+          M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
         </p>
       </section>
 
@@ -452,7 +451,7 @@ function Fertilizations({ fv, onAdd }: { fv: FarmScreenData; onAdd: () => void }
       )}
       <ErrorText>{error}</ErrorText>
       <p className="k m-0 text-xs">
-        As adubações registradas não mudam as curvas sem adubo e adubado, para não contar o adubo duas vezes. Entram na conta da dose (abatem o que já foi aplicado, nos {PROJECTION.nDays} dias seguintes) e no M calibrado.
+        As adubações registradas não mudam as curvas sem adubação e adubado, para não contar o adubo duas vezes. Entram na conta da dose (abatem o que já foi aplicado, nos {PROJECTION.nDays} dias seguintes) e no M calibrado.
       </p>
     </section>
   );

@@ -71,12 +71,12 @@ describe('projeção', () => {
     expect(within(screen.getByRole('region', { name: 'Mês a mês' })).getAllByRole('listitem')).toHaveLength(13);
     // As duas projeções lado a lado: adubado é 105 ÷ 40 vezes o sem adubo, no mesmo clima.
     const values = [...hero.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
-    expect(hero.textContent).toMatch(/Sem adubo.*Adubado/);
+    expect(hero.textContent).toMatch(/Sem adubação.*Adubado/);
     expect(values[1] / values[0]).toBeCloseTo(105 / 40, 1);
     expect(screen.getByRole('img', { name: /capacidade/ }).querySelectorAll('polyline[data-serie]')).toHaveLength(2);
 
     const params = screen.getByRole('region', { name: 'Parâmetros' });
-    expect(params.textContent).toContain('Sem adubo: M 40 · Adubado: M 105');
+    expect(params.textContent).toContain('Sem adubação: M 40 · Adubado: M 105');
     // Um ou dois meses com lotação, conforme o dia do mês em que o teste roda: longe dos seis exigidos.
     expect(params.textContent).toMatch(/Sem calibração: precisa de 6 meses de lotação registrada, tem [12]\./);
     expect((within(params).getByRole('button', { name: 'M calibrado' }) as HTMLButtonElement).disabled).toBe(true);

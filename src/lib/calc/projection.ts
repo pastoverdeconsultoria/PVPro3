@@ -14,7 +14,7 @@ import { clipToWindow } from './occupancy';
 //   FH  = 1 se ETR/ETM ≥ 0,5; senão 2 × ETR/ETM
 //   capacidade (UA/ha) = P × eficiência ÷ 11,25
 //
-// Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubo (M 40) e
+// Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubação (M 40) e
 // adubado (M 105). As duas seguem a chuva e a temperatura pelo mesmo PPR × FH.
 // Nelas o N registrado NÃO soma, porque o M 105 já é de pasto adubado. O N entra
 // na conta da dose e no M calibrado.
@@ -75,7 +75,7 @@ export interface ProjUnit {
   mRef: number;
   /** Condição marcada no módulo: diz qual das duas projeções vale para o pasto hoje. */
   condition: ModuleCondition;
-  /** Sem adubo e adubado. O M do próprio módulo substitui o padrão na condição dele. */
+  /** Sem adubação e adubado. O M do próprio módulo substitui o padrão na condição dele. */
   curves: Record<ModuleCondition, Curve>;
   /** Lotação de pasto hoje, UA/ha. */
   current: number;
@@ -310,7 +310,7 @@ export interface ProjSeries {
   capacity: ByMonth[];
 }
 
-const SERIES_LABEL: Record<ProjSeries['key'], string> = { extensiva: 'Sem adubo', adubada: 'Adubado', calibrado: 'M calibrado' };
+const SERIES_LABEL: Record<ProjSeries['key'], string> = { extensiva: 'Sem adubação', adubada: 'Adubado', calibrado: 'M calibrado' };
 
 export interface ProjScope {
   name: string;
@@ -320,7 +320,7 @@ export interface ProjScope {
   observed: ByMonth;
   /** Capacidade do pasto como está: cada unidade na sua condição (ou no M calibrado). */
   capacity: ByMonth[];
-  /** O que a tela desenha: sem adubo e adubado, ou só o calibrado. */
+  /** O que a tela desenha: sem adubação e adubado, ou só o calibrado. */
   series: ProjSeries[];
   ppr: ByMonth;
   /** Clima do cenário normal. */
@@ -357,7 +357,7 @@ export function projectScope(model: ProjModel, scope: string): ProjScope | null 
 export interface NitrogenRow {
   k: number;
   month: MonthClimate;
-  /** Capacidade do mês sem adubo novo (conta o N já aplicado), UA/ha. */
+  /** Capacidade do mês sem adubação novo (conta o N já aplicado), UA/ha. */
   capacity: number;
   /** kg de N no mês, somando as unidades. */
   kgN: number;
@@ -372,7 +372,7 @@ export interface NitrogenRow {
 }
 
 /**
- * De onde a dose parte: o pasto sem adubo mais o N já registrado. Partir do M
+ * De onde a dose parte: o pasto sem adubação mais o N já registrado. Partir do M
  * adubado e somar N contaria o adubo duas vezes. No M calibrado, parte da
  * produção calibrada, que já inclui o N.
  */

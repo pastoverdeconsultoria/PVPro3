@@ -313,7 +313,7 @@ describe('módulos', () => {
 
     const card = screen.getByRole('region', { name: 'Módulo A' });
     expect(Array.from(card.querySelectorAll('ol li b')).map((b) => b.textContent)).toEqual(['P01', 'P03', 'P02']);
-    expect(card.textContent).toContain('Adubada · M de referência 105');
+    expect(card.textContent).toContain('Adubado · M de referência 105');
     expect(screen.getByText('Piquetes sem módulo (9)')).toBeTruthy();
   });
 });

@@ -213,7 +213,7 @@ describe('projeção de capacidade de suporte', () => {
     expect(u.ppr.get(0)).toBeCloseTo(0.5, 10);
   });
 
-  it('duas projeções: sem adubo (M 40) e adubado (M 105), seja qual for a condição do módulo', () => {
+  it('duas projeções: sem adubação (M 40) e adubado (M 105), seja qual for a condição do módulo', () => {
     const { data, climate, p } = setup({ T: 23.25, ratio: 0.25, FH: 0.5 });
     data.modules = [
       { id: 'm1', farmId: data.farm.id, name: 'Adubado', color: '#fff', occupationDays: 5, plannedLotId: null, condition: 'adubada', mRef: 105 },
@@ -234,7 +234,7 @@ describe('projeção de capacidade de suporte', () => {
 
     expect(model.calibratedView).toBe(false);
     const scope = projectScope(model, 'm1')!;
-    expect(scope.series.map((s) => s.label)).toEqual(['Sem adubo', 'Adubado']);
+    expect(scope.series.map((s) => s.label)).toEqual(['Sem adubação', 'Adubado']);
     expect(scope.series[0].capacity[1].get(0)).toBeCloseTo(capacityOf(10), 8);
     // O pasto como está é a curva da condição marcada.
     expect(scope.capacity[1].get(0)).toBeCloseTo(scope.series[1].capacity[1].get(0)!, 8);

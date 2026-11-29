@@ -354,7 +354,8 @@ Pedido do Lucas: uma projeção **sem adubação (M 40)** e outra com **pasto ad
 - O pasto "como está" (pior mês, alerta do Painel) usa a curva da condição de cada módulo.
 - **N registrado não soma em nenhuma das duas curvas** (o M 105 já é adubado; somar contaria duas vezes). Entra na conta da dose, que parte sempre do pasto sem adubo, e no M calibrado. Resolve o achado 1 da revisão.
 - M calibrado virou opção à parte, desligada por padrão: quando ligado, a tela mostra só a curva calibrada, como antes.
-- Cores das curvas validadas no fundo escuro: sem adubo `#D55181`, adubado `#3987E5`.
+- Cores das curvas validadas no fundo escuro: sem adubação `#D55181`, adubado `#3987E5`.
+- **Nomes na tela: "Sem adubação" e "Adubado". Nunca "extensiva":** no campo é o nome de quem não usa tecnologia (Lucas, 29 nov 2026). Vale para módulos, projeção e qualquer tela nova. Os valores no banco e no código continuam `'extensiva'` / `'adubada'` (só rótulo, sem migração).
 
 ## Achados da revisão do simulador (Claude, 15 nov 2026, não decididos)
 

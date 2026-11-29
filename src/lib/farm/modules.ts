@@ -8,7 +8,12 @@ export const MODULE_COLORS = ['#5B8DEF', '#D08A4B', '#9B7BE0', '#4FC3B0', '#E06C
 /** M de referência por condição (kg MS/ha/dia), da prática do Lucas. */
 export const M_REF: Record<ModuleCondition, number> = { extensiva: 40, adubada: 105 };
 
-export const CONDITION_LABEL: Record<ModuleCondition, string> = { extensiva: 'Extensiva', adubada: 'Adubada' };
+/**
+ * Nomes na tela. "Extensiva" não aparece: no campo é o nome de quem não usa
+ * tecnologia (pedido do Lucas, 29 nov 2026). O valor gravado no banco continua
+ * 'extensiva' / 'adubada'.
+ */
+export const CONDITION_LABEL: Record<ModuleCondition, string> = { extensiva: 'Sem adubação', adubada: 'Adubado' };
 
 /**
  * Piquetes do módulo, em ordem, num dia. Cada (módulo, data) gravada é uma

@@ -233,8 +233,8 @@ function ModuleSheet({ fv, current, preset, onClose }: { fv: FarmScreenData; cur
                 setMRef(String(M_REF[c]));
               }}
             >
-              <option value="extensiva">Extensiva</option>
-              <option value="adubada">Adubada</option>
+              <option value="extensiva">{CONDITION_LABEL.extensiva}</option>
+              <option value="adubada">{CONDITION_LABEL.adubada}</option>
             </select>
           )}
         </Field>

@@ -119,7 +119,7 @@ export function Painel() {
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="font-display text-[17px] font-semibold text-warn">Lotação {nf(overCapacity * 100, 0)}% acima da capacidade do mês</span>
             <span className="text-[13px] text-muted">
-              Pasto hoje: {nf(farmProjection.current, 2)} UA/ha. Projeção para o mês: {nf(capacityNow, 2)} UA/ha. Hipótese ainda não validada; veja em Análise → Projeção.
+              Pasto hoje: {nf(farmProjection.current, 2)} UA/ha. Projeção para o mês, na condição marcada nos módulos: {nf(capacityNow, 2)} UA/ha. Hipótese ainda não validada; veja em Análise → Projeção.
             </span>
           </span>
           <Icon name="arrow" />

@@ -373,7 +373,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       loadError: null,
       staleSince: null,
       ...NO_CLIMATE,
-      useCalibratedM: true,
+      useCalibratedM: false,
       passwordRecovery: false,
 
       async init() {

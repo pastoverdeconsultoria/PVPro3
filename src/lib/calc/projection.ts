@@ -1,7 +1,7 @@
-import type { Fertilization } from '../../data/types';
+import type { Fertilization, ModuleCondition } from '../../data/types';
 import { monthOffset, type MonthClimate } from '../climate/water';
 import type { FarmView, PaddockView } from '../farm/farmView';
-import type { ModuleView } from '../farm/modules';
+import { M_REF, type ModuleView } from '../farm/modules';
 import { addDays, diffDays, type IsoDate } from '../lots/dates';
 import { clipToWindow } from './occupancy';
 
@@ -13,6 +13,11 @@ import { clipToWindow } from './occupancy';
 //   PPR = (T − Tb) / (Tótima − Tb), no máximo 1
 //   FH  = 1 se ETR/ETM ≥ 0,5; senão 2 × ETR/ETM
 //   capacidade (UA/ha) = P × eficiência ÷ 11,25
+//
+// Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubo (M 40) e
+// adubado (M 105). As duas seguem a chuva e a temperatura pelo mesmo PPR × FH.
+// Nelas o N registrado NÃO soma, porque o M 105 já é de pasto adubado. O N entra
+// na conta da dose e no M calibrado.
 //
 // NÃO VALIDADO com fazenda real: M, eficiência de 50%, CAD de 75 mm e consumo de
 // 2,5% do PV para todas as categorias são hipóteses. A tela precisa dizer isso.
@@ -48,6 +53,16 @@ export const capacityOf = (p: number) => (p * PROJECTION.efficiency) / PROJECTIO
 
 type ByMonth = Map<number, number>;
 
+/** As duas projeções de referência, na ordem em que a tela mostra. */
+export const CONDITIONS = ['extensiva', 'adubada'] as const satisfies readonly ModuleCondition[];
+
+/** Produção e capacidade com um M de referência, por cenário e mês. Sem o N registrado. */
+export interface Curve {
+  m: number;
+  production: ByMonth[];
+  capacity: ByMonth[];
+}
+
 export interface ProjUnit {
   /** Id do módulo, ou '_avulsos' para os piquetes de pastejo sem módulo. */
   id: string;
@@ -58,6 +73,10 @@ export interface ProjUnit {
   /** Temperatura base ponderada pela área dos capins. */
   tb: number;
   mRef: number;
+  /** Condição marcada no módulo: diz qual das duas projeções vale para o pasto hoje. */
+  condition: ModuleCondition;
+  /** Sem adubo e adubado. O M do próprio módulo substitui o padrão na condição dele. */
+  curves: Record<ModuleCondition, Curve>;
   /** Lotação de pasto hoje, UA/ha. */
   current: number;
   /** Lotação de pasto ocorrida em cada mês passado (k de −11 a 0). */
@@ -85,6 +104,8 @@ export interface ProjModel {
   climate: Map<number, MonthClimate>[];
   /** Faltou clima em algum mês usado. */
   incomplete: boolean;
+  /** A tela está no M calibrado (pedido pelo usuário e há calibração em alguma unidade). */
+  calibratedView: boolean;
 }
 
 const MEMORY_WEIGHTS = [1, 0.8, 0.65, 0.5, 0.4, 0.3, 0.25, 0.2];
@@ -148,16 +169,17 @@ export function projectFarm(input: {
   const endOfToday = addDays(today, 1);
   let incomplete = false;
 
-  const base: Pick<ProjUnit, 'id' | 'name' | 'color' | 'paddocks' | 'mRef'>[] = input.modules.map((m) => ({
+  const base: Pick<ProjUnit, 'id' | 'name' | 'color' | 'paddocks' | 'mRef' | 'condition'>[] = input.modules.map((m) => ({
     id: m.module.id,
     name: m.module.name,
     color: m.module.color,
     paddocks: m.paddocks.filter((p) => p.paddock.isGrazing),
     mRef: m.module.mRef,
+    condition: m.module.condition,
   }));
   const inModule = new Set(base.flatMap((u) => u.paddocks.map((p) => p.paddock.id)));
   const loose = view.paddocks.filter((p) => p.paddock.isGrazing && !inModule.has(p.paddock.id));
-  if (loose.length) base.push({ id: '_avulsos', name: 'Avulsos', color: '#3A433E', paddocks: loose, mRef: 40 });
+  if (loose.length) base.push({ id: '_avulsos', name: 'Avulsos', color: '#3A433E', paddocks: loose, mRef: M_REF.extensiva, condition: 'extensiva' });
 
   const units: ProjUnit[] = base
     .map((u) => ({ ...u, areaHa: u.paddocks.reduce((s, p) => s + p.paddock.areaHa, 0) }))
@@ -223,20 +245,42 @@ export function projectFarm(input: {
         production[s] = new Map();
         capacity[s] = new Map();
         for (let k = -11; k <= 12; k++) {
-          const p = m * (g.get(k) ?? 0) + (nitrogen[s].get(k) ?? 0);
+          // No M de referência o N registrado não soma: o M adubado já o representa.
+          const p = m * (g.get(k) ?? 0) + (calibrationUsed ? (nitrogen[s].get(k) ?? 0) : 0);
           growth[s].set(k, g.get(k) ?? 0);
           production[s].set(k, p);
           capacity[s].set(k, capacityOf(p));
         }
       }
+      const curve = (condition: ModuleCondition): Curve => {
+        const cm = condition === u.condition ? u.mRef : M_REF[condition];
+        const out: Curve = { m: cm, production: [], capacity: [] };
+        for (let s = 0; s < 3; s++) {
+          const g = smoothGrowth(raw[s], PROJECTION.defaultMemory);
+          out.production[s] = new Map();
+          out.capacity[s] = new Map();
+          for (let k = -11; k <= 12; k++) {
+            const p = cm * (g.get(k) ?? 0);
+            out.production[s].set(k, p);
+            out.capacity[s].set(k, capacityOf(p));
+          }
+        }
+        return out;
+      };
+      const curves = { extensiva: curve('extensiva'), adubada: curve('adubada') };
       const ppr: ByMonth = new Map();
       for (let k = -11; k <= 12; k++) {
         const c = climate[1].get(k);
         ppr.set(k, c && !Number.isNaN(c.T) ? pprOf(c.T, tb) : 0);
       }
 
+      // O erro mostrado junto do M calibrado é o do próprio calibrado, mesmo com a tela na referência.
+      const fitted = best ? smoothGrowth(raw[1], best.w) : null;
       let err = 0;
-      for (const k of usable) err += Math.abs((capacity[1].get(k) ?? 0) - observed.get(k)!) / observed.get(k)!;
+      for (const k of usable) {
+        const model = fitted ? capacityOf(best!.m * (fitted.get(k) ?? 0) + (nitrogen[1].get(k) ?? 0)) : (capacity[1].get(k) ?? 0);
+        err += Math.abs(model - observed.get(k)!) / observed.get(k)!;
+      }
 
       return {
         ...u,
@@ -248,6 +292,7 @@ export function projectFarm(input: {
         error: usable.length ? err / usable.length : null,
         observedMonths: usable.length,
         m,
+        curves,
         growth,
         nitrogen,
         production,
@@ -256,8 +301,16 @@ export function projectFarm(input: {
       };
     });
 
-  return { today, units, climate, incomplete };
+  return { today, units, climate, incomplete, calibratedView: units.some((u) => u.calibrationUsed) };
 }
+
+export interface ProjSeries {
+  key: ModuleCondition | 'calibrado';
+  label: string;
+  capacity: ByMonth[];
+}
+
+const SERIES_LABEL: Record<ProjSeries['key'], string> = { extensiva: 'Sem adubo', adubada: 'Adubado', calibrado: 'M calibrado' };
 
 export interface ProjScope {
   name: string;
@@ -265,7 +318,10 @@ export interface ProjScope {
   units: ProjUnit[];
   current: number;
   observed: ByMonth;
+  /** Capacidade do pasto como está: cada unidade na sua condição (ou no M calibrado). */
   capacity: ByMonth[];
+  /** O que a tela desenha: sem adubo e adubado, ou só o calibrado. */
+  series: ProjSeries[];
   ppr: ByMonth;
   /** Clima do cenário normal. */
   months: Map<number, MonthClimate>;
@@ -285,13 +341,23 @@ export function projectScope(model: ProjModel, scope: string): ProjScope | null 
     ppr.set(k, weighted((u) => u.ppr.get(k) ?? 0));
     for (let s = 0; s < 3; s++) capacity[s].set(k, weighted((u) => u.capacity[s].get(k) ?? 0));
   }
-  return { name: scope === 'farm' ? 'Fazenda' : units[0].name, areaHa, units, current: weighted((u) => u.current), observed, capacity, ppr, months: model.climate[1] };
+  const curveSeries = (key: ModuleCondition): ProjSeries => ({
+    key,
+    label: SERIES_LABEL[key],
+    capacity: [0, 1, 2].map((s) => {
+      const out: ByMonth = new Map();
+      for (let k = -11; k <= 12; k++) out.set(k, weighted((u) => u.curves[key].capacity[s].get(k) ?? 0));
+      return out;
+    }),
+  });
+  const series: ProjSeries[] = model.calibratedView ? [{ key: 'calibrado', label: SERIES_LABEL.calibrado, capacity }] : CONDITIONS.map(curveSeries);
+  return { name: scope === 'farm' ? 'Fazenda' : units[0].name, areaHa, units, current: weighted((u) => u.current), observed, capacity, series, ppr, months: model.climate[1] };
 }
 
 export interface NitrogenRow {
   k: number;
   month: MonthClimate;
-  /** Capacidade do mês sem adubo novo, UA/ha. */
+  /** Capacidade do mês sem adubo novo (conta o N já aplicado), UA/ha. */
   capacity: number;
   /** kg de N no mês, somando as unidades. */
   kgN: number;
@@ -303,6 +369,16 @@ export interface NitrogenRow {
   deficitUa: number;
   /** A meta passa do teto físico do pasto, mesmo com adubo. */
   ceiling: boolean;
+}
+
+/**
+ * De onde a dose parte: o pasto sem adubo mais o N já registrado. Partir do M
+ * adubado e somar N contaria o adubo duas vezes. No M calibrado, parte da
+ * produção calibrada, que já inclui o N.
+ */
+function doseBase(u: ProjUnit, k: number): number {
+  if (u.calibrationUsed) return u.production[1].get(k) ?? 0;
+  return (u.curves.extensiva.production[1].get(k) ?? 0) + (u.nitrogen[1].get(k) ?? 0);
 }
 
 /**
@@ -323,13 +399,14 @@ export function nitrogenPlan(model: ProjModel, scope: string, target: number): N
     let cap = 0;
     for (const u of units) {
       const need = (target * PROJECTION.uaIntakeKg) / PROJECTION.efficiency;
-      const deficit = Math.max(0, need - (u.production[1].get(k) ?? 0));
+      const base = doseBase(u, k);
+      const deficit = Math.max(0, need - base);
       area += u.areaHa;
-      cap += (u.capacity[1].get(k) ?? 0) * u.areaHa;
+      cap += capacityOf(base) * u.areaHa;
       if (deficit <= 0) continue;
       if (need > PROJECTION.mCeiling * (u.growth[1].get(k) ?? 0) + (u.nitrogen[1].get(k) ?? 0)) ceiling = true;
       if (c.FH < 0.5) {
-        deficitUa += (target - (u.capacity[1].get(k) ?? 0)) * u.areaHa;
+        deficitUa += (target - capacityOf(base)) * u.areaHa;
         continue;
       }
       kgN += ((deficit * c.days) / (PROJECTION.rn * c.FH)) * u.areaHa;

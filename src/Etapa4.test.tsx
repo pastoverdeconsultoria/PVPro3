@@ -69,8 +69,14 @@ describe('projeção', () => {
     expect(hero.textContent).toMatch(/lotação de pasto hoje: 0,18 UA\/ha/);
 
     expect(within(screen.getByRole('region', { name: 'Mês a mês' })).getAllByRole('listitem')).toHaveLength(13);
+    // As duas projeções lado a lado: adubado é 105 ÷ 40 vezes o sem adubo, no mesmo clima.
+    const values = [...hero.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
+    expect(hero.textContent).toMatch(/Sem adubo.*Adubado/);
+    expect(values[1] / values[0]).toBeCloseTo(105 / 40, 1);
+    expect(screen.getByRole('img', { name: /capacidade/ }).querySelectorAll('polyline[data-serie]')).toHaveLength(2);
+
     const params = screen.getByRole('region', { name: 'Parâmetros' });
-    expect(params.textContent).toContain('M em uso: 40 kg MS/ha/dia (referência)');
+    expect(params.textContent).toContain('Sem adubo: M 40 · Adubado: M 105');
     // Um ou dois meses com lotação, conforme o dia do mês em que o teste roda: longe dos seis exigidos.
     expect(params.textContent).toMatch(/Sem calibração: precisa de 6 meses de lotação registrada, tem [12]\./);
     expect((within(params).getByRole('button', { name: 'M calibrado' }) as HTMLButtonElement).disabled).toBe(true);
@@ -78,9 +84,13 @@ describe('projeção', () => {
     expect(climate.calls).toBe(1);
   });
 
-  it('adubação registrada aumenta a capacidade do mês, e apagar volta ao que era', async () => {
+  it('adubação registrada não muda as curvas e abate a dose de N; apagar volta ao que era', async () => {
     const user = userEvent.setup();
-    const before = heroValue(await openProjection(user));
+    const hero = await openProjection(user);
+    const before = hero.textContent;
+    const plan = screen.getByRole('region', { name: 'Meta de lotação e dose de N' });
+    await user.type(within(plan).getByLabelText(/Meta de lotação de pasto/), '3');
+    const doseBefore = plan.textContent;
 
     const section = screen.getByRole('region', { name: 'Adubações nitrogenadas' });
     expect(within(section).getByText('Nenhuma adubação registrada.')).toBeTruthy();
@@ -94,12 +104,12 @@ describe('projeção', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     expect(within(section).getByText(/P03/).closest('li')!.textContent).toMatch(/P03 · 120 kg N\/ha · [\d.]+ kg N/);
-    const after = heroValue(screen.getByRole('region', { name: 'Capacidade sustentável do mês' }));
-    expect(after).toBeGreaterThan(before);
+    expect(screen.getByRole('region', { name: 'Capacidade sustentável do mês' }).textContent).toBe(before);
+    expect(plan.textContent).not.toBe(doseBefore);
 
     await user.click(within(section).getByRole('button', { name: /Apagar adubação de P03/ }));
     await waitFor(() => expect(within(section).getByText('Nenhuma adubação registrada.')).toBeTruthy());
-    expect(heroValue(screen.getByRole('region', { name: 'Capacidade sustentável do mês' }))).toBe(before);
+    expect(plan.textContent).toBe(doseBefore);
   });
 
   it('meta de lotação vira dose de N por mês, com o total em ureia; meta impossível é avisada', async () => {

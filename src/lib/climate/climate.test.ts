@@ -213,21 +213,60 @@ describe('projeção de capacidade de suporte', () => {
     expect(u.ppr.get(0)).toBeCloseTo(0.5, 10);
   });
 
-  it('a adubação responde nos 60 dias seguintes, na proporção da área adubada', () => {
+  it('duas projeções: sem adubo (M 40) e adubado (M 105), seja qual for a condição do módulo', () => {
+    const { data, climate, p } = setup({ T: 23.25, ratio: 0.25, FH: 0.5 });
+    data.modules = [
+      { id: 'm1', farmId: data.farm.id, name: 'Adubado', color: '#fff', occupationDays: 5, plannedLotId: null, condition: 'adubada', mRef: 105 },
+      { id: 'm2', farmId: data.farm.id, name: 'Próprio', color: '#fff', occupationDays: 5, plannedLotId: null, condition: 'extensiva', mRef: 60 },
+    ];
+    data.compositions = [
+      { id: 'c1', moduleId: 'm1', paddockId: p('P01').id, ord: 0, validFrom: '2026-01-01' },
+      { id: 'c2', moduleId: 'm2', paddockId: p('P02').id, ord: 0, validFrom: '2026-01-01' },
+    ];
+    const model = project(data, climate);
+    const unit = (name: string) => model.units.find((u) => u.name === name)!;
+    // As duas seguem o clima pelo mesmo PPR × FH (aqui 0,25).
+    expect(unit('Adubado').curves.extensiva.capacity[1].get(0)).toBeCloseTo(capacityOf(40 * 0.25), 8);
+    expect(unit('Adubado').curves.adubada.capacity[1].get(0)).toBeCloseTo(capacityOf(105 * 0.25), 8);
+    // O M do módulo substitui o padrão só na condição marcada nele.
+    expect(unit('Próprio').curves.extensiva.m).toBe(60);
+    expect(unit('Próprio').curves.adubada.m).toBe(105);
+
+    expect(model.calibratedView).toBe(false);
+    const scope = projectScope(model, 'm1')!;
+    expect(scope.series.map((s) => s.label)).toEqual(['Sem adubo', 'Adubado']);
+    expect(scope.series[0].capacity[1].get(0)).toBeCloseTo(capacityOf(10), 8);
+    // O pasto como está é a curva da condição marcada.
+    expect(scope.capacity[1].get(0)).toBeCloseTo(scope.series[1].capacity[1].get(0)!, 8);
+
+    // A dose parte do pasto sem adubo, também no módulo marcado como adubado.
+    const [row] = nitrogenPlan(model, 'm1', capacityOf(10) + 1);
+    expect(row.capacity).toBeCloseTo(capacityOf(10), 8);
+    expect(row.kgNHa).toBeCloseTo((22.5 * 30) / (26 * 0.5), 6);
+  });
+
+  it('o N responde nos 60 dias seguintes: abate a dose e não muda as curvas', () => {
     const { data, climate, p } = setup();
     // 60 kg N/ha em todos os piquetes de pastejo, no primeiro dia de dezembro (k = 1).
     data.fertilizations = data.paddocks.filter((x) => x.isGrazing).map((x, i) => ({ id: `f${i}`, paddockId: x.id, date: '2026-12-01', nKgHa: 60, note: null }));
     const u = project(data, climate).units[0];
     // Dezembro tem 31 dias de calendário, todos dentro dos 60: 60 × 26 × (31/60) ÷ 30 dias do mês fabricado.
     const extra = (60 * 26 * (31 / 60)) / 30;
-    expect(u.production[1].get(1)).toBeCloseTo(40 + extra, 6);
-    expect(u.production[1].get(0)).toBeCloseTo(40, 8);
-    expect(u.production[1].get(4)).toBeCloseTo(40, 8);
+    expect(u.nitrogen[1].get(1)).toBeCloseTo(extra, 6);
+    expect(u.nitrogen[1].get(0)).toBe(0);
+    expect(u.nitrogen[1].get(4)).toBe(0);
+    // Para não contar o adubo duas vezes, o registro não soma em nenhuma das duas curvas.
+    expect(u.production[1].get(1)).toBeCloseTo(40, 8);
+    expect(u.curves.extensiva.production[1].get(1)).toBeCloseTo(40, 8);
+    expect(u.curves.adubada.production[1].get(1)).toBeCloseTo(105, 8);
+    const rows = nitrogenPlan(project(data, climate), 'farm', capacityOf(40) + 2);
+    expect(rows[1].capacity).toBeCloseTo(capacityOf(40 + extra), 6);
+    expect(rows[1].kgNHa).toBeLessThan(rows[4].kgNHa);
 
     // Só um piquete adubado: o efeito na unidade é proporcional à área dele.
     data.fertilizations = [{ id: 'f', paddockId: p('P01').id, date: '2026-12-01', nKgHa: 60, note: null }];
     const one = project(data, climate).units[0];
-    expect(one.production[1].get(1)).toBeCloseTo(40 + (extra * p('P01').areaHa) / one.areaHa, 6);
+    expect(one.nitrogen[1].get(1)).toBeCloseTo((extra * p('P01').areaHa) / one.areaHa, 6);
   });
 
   it('a lotação de pasto ocorrida entra como observado, mês a mês', () => {

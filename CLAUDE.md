@@ -346,6 +346,16 @@ O Lucas informou que **na seca o pasto sustenta cerca de 50% do que sustenta nas
 4. M calibrado mede o manejo, não o pasto.
 5. Propostas, na ordem: separar M e N; capacidade em cabeças por mês (quantas tirar e até quando); testar nos anos reais; dose de N com custo; trocar M calibrado por "aproveitamento" (praticado ÷ projetado); guardar a projeção de cada mês para medir o erro; depois, balanço de estoque forrageiro.
 
+### Duas projeções: sem adubo e adubado (29 nov 2026)
+
+Pedido do Lucas: uma projeção **sem adubação (M 40)** e outra com **pasto adubado (M 105)**, lado a lado. A seca é calculada pela chuva (FH do balanço hídrico) e pela temperatura (PPR). **Não há 50% no cálculo**: a informação dele ("na seca sustenta cerca de 50%") só serviu para conferir os ajustes de Kc e memória, e ele achou o número confuso. Não usar como parâmetro nem mostrar na tela.
+
+- `PROJECTION` calcula `curves.extensiva` e `curves.adubada` por unidade, com o mesmo PPR × FH. O M do módulo substitui o padrão só na condição marcada nele.
+- O pasto "como está" (pior mês, alerta do Painel) usa a curva da condição de cada módulo.
+- **N registrado não soma em nenhuma das duas curvas** (o M 105 já é adubado; somar contaria duas vezes). Entra na conta da dose, que parte sempre do pasto sem adubo, e no M calibrado. Resolve o achado 1 da revisão.
+- M calibrado virou opção à parte, desligada por padrão: quando ligado, a tela mostra só a curva calibrada, como antes.
+- Cores das curvas validadas no fundo escuro: sem adubo `#D55181`, adubado `#3987E5`.
+
 ## Achados da revisão do simulador (Claude, 15 nov 2026, não decididos)
 
 Vêm da leitura do código, sem execução.

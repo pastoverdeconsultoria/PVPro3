@@ -5,6 +5,7 @@ import { herdTemplateCsv, parseHerdCsv, type HerdCsvResult } from '../lib/lots/h
 import { useApp } from '../state/AppContext';
 import type { ImportLotsResult } from '../state/store';
 import { Actions, ErrorText, Sheet } from './ui';
+import { DeleteLotsConfirm } from './UndoImportSheet';
 
 /**
  * Lê o arquivo como UTF-8 e, se não for, como Windows-1252: é assim que o Excel
@@ -40,6 +41,8 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
   const [readError, setReadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<ImportLotsResult | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const [undone, setUndone] = useState<number | null>(null);
   const today = todayLocal();
 
   const parsed: HerdCsvResult | null = useMemo(() => {
@@ -54,6 +57,7 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
   }, [text]);
 
   if (!data) return null;
+  const imported = done ? data.lots.filter((l) => !l.deletedAt && done.lotIds.includes(l.id)) : [];
   const rows = parsed?.rows ?? [];
   const ready = rows.filter((r) => !r.errors.length);
   const withError = rows.length - ready.length;
@@ -107,10 +111,22 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
         {withError ? <p className="k m-0 text-sm">As {withError} linhas com erro ficaram de fora. Corrija na planilha e importe de novo: os lotes que já entraram aparecem como "já existe" e são pulados.</p> : null}
+        {undone != null ? (
+          <p className="m-0 text-sm text-lime" role="status">
+            Importação desfeita: {undone} {undone === 1 ? 'lote excluído' : 'lotes excluídos'}. Corrija a planilha e importe de novo.
+          </p>
+        ) : undoing && imported.length ? (
+          <DeleteLotsConfirm lots={imported} onCancel={() => setUndoing(false)} onDone={(n) => setUndone(n)} />
+        ) : null}
         <Actions>
           <button type="button" className="btn btn-pri" onClick={onClose}>
             Fechar
           </button>
+          {imported.length && !undoing && undone == null ? (
+            <button type="button" className="btn btn-danger" onClick={() => setUndoing(true)}>
+              Desfazer esta importação…
+            </button>
+          ) : null}
         </Actions>
       </Sheet>
     );

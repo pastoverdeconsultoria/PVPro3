@@ -222,7 +222,10 @@ describe('nada é apagado de verdade', () => {
       expect(lot.deletedAt).not.toBeNull();
       await db.query<R>('update public.lots set deleted_at = null where id = $1', [loteAna.id]);
       lot = (await db.query<R>(`select ${COLS.lots} from public.lots`)).rows.map(rowToLot)[0];
-      expect(lot).toEqual(loteAna);
+      expect(lot).toMatchObject(loteAna);
+      expect(lot.deletedAt).toBeNull();
+      // A hora de gravação vem do servidor, em ISO, para agrupar os lotes de uma importação.
+      expect(lot.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
   });
 

@@ -319,6 +319,11 @@ Pedido do Lucas ("rebanho aceita csv?" → sim, com modelo para baixar). Rebanho
 - Erro numa linha (nome repetido ou já existente, piquete inexistente ou ambíguo, data futura, categoria desconhecida) tira só aquela linha. Reimportar a mesma planilha depois de corrigir pula os lotes que já entraram.
 - Lê ponto e vírgula, vírgula e tabulação, aspas, vírgula decimal, data dia/mês/ano e o CSV em Windows-1252 que o Excel em português salva. `.xlsx` recebe a instrução de salvar como CSV.
 - Código: `src/lib/lots/herdCsv.ts` (puro, com teste) e `src/components/ImportHerdSheet.tsx`.
+- **Desfazer importação e renomear lote (1 dez 2026)**, pedido do Lucas depois de importar lotes com nome errado:
+  - Na tela do resultado, "Desfazer esta importação…" exclui os lotes recém-criados. Depois, em Rebanho → "Desfazer importação", o app lista os grupos de lotes gravados juntos e exclui o grupo inteiro.
+  - O banco não guarda de qual importação o lote veio. Por isso o grupo é deduzido de `lots.created_at` (lotes com até 2 min entre um e o seguinte, mínimo 2), em `src/lib/lots/importBatches.ts`. Lotes cadastrados à mão em sequência rápida também formam grupo. A confirmação mostra os nomes antes.
+  - A exclusão é suave e numa instrução só (`setLotsDeleted`). Em "Lotes excluídos", os lotes excluídos na mesma hora voltam juntos com "Restaurar os N". A restauração em grupo é recusada se algum nome já estiver em uso.
+  - Renomear fica no histórico do lote. Muda só `lots.name`, sem migração (a permissão de update já existia). O histórico não muda. Nome repetido é recusado.
 
 ### Contorno fora da conta e município pela posição (28 nov 2026)
 

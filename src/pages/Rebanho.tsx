@@ -3,14 +3,16 @@ import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { ImportHerdSheet } from '../components/ImportHerdSheet';
 import { ChangeSheet, HistorySheet, MoveSheet, NewLotSheet, WeighSheet } from '../components/LotSheets';
+import { UndoImportSheet, whenText } from '../components/UndoImportSheet';
 import { ErrorText, useAction } from '../components/ui';
 import { differs, locationText, type LotView } from '../lib/farm/farmView';
 import { gmdText, nf } from '../lib/format';
 import { formatBr, formatDayMonth } from '../lib/lots/dates';
+import { importBatches } from '../lib/lots/importBatches';
 import { useApp, useCanEdit, useFarmView } from '../state/AppContext';
 
 type CardAction = 'mover' | 'pesar' | 'alterar' | 'suplemento' | 'historico';
-type Open = { kind: 'novo' } | { kind: 'importar' } | { kind: CardAction; lotId: string } | null;
+type Open = { kind: 'novo' } | { kind: 'importar' } | { kind: 'desfazer' } | { kind: CardAction; lotId: string } | null;
 
 export function Rebanho() {
   const fv = useFarmView();
@@ -19,13 +21,19 @@ export function Rebanho() {
   const allLots = useApp((s) => s.data?.lots);
   const deletedLots = allLots?.filter((l) => l.deletedAt) ?? [];
   const restoreLot = useApp((s) => s.restoreLot);
+  const restoreLots = useApp((s) => s.restoreLots);
   const [open, setOpen] = useState<Open>(null);
   const restore = useAction();
   if (!fv) return null;
 
   const { view } = fv;
   const t = view.totals;
-  const current = open && open.kind !== 'novo' && open.kind !== 'importar' ? view.lotById.get(open.lotId) ?? null : null;
+  const current = open && 'lotId' in open ? view.lotById.get(open.lotId) ?? null : null;
+  const hasBatches = importBatches(allLots ?? []).length > 0;
+  // Lotes excluídos na mesma ação (ex. desfazer importação) têm a mesma hora: voltam juntos.
+  const byTime = new Map<string, typeof deletedLots>();
+  for (const l of deletedLots) byTime.set(l.deletedAt!, [...(byTime.get(l.deletedAt!) ?? []), l]);
+  const deletedGroups = [...byTime.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([at, lots]) => ({ at, lots }));
   const close = () => setOpen(null);
 
   return (
@@ -42,6 +50,11 @@ export function Rebanho() {
         {canEdit ? (
           <button type="button" className="btn" onClick={() => setOpen({ kind: 'importar' })}>
             Importar
+          </button>
+        ) : null}
+        {canEdit && hasBatches ? (
+          <button type="button" className="btn" onClick={() => setOpen({ kind: 'desfazer' })}>
+            Desfazer importação
           </button>
         ) : null}
         {canEdit ? (
@@ -95,21 +108,36 @@ export function Rebanho() {
         <details className="card">
           <summary className="cursor-pointer font-display text-[17px] font-semibold">Lotes excluídos ({deletedLots.length})</summary>
           <ErrorText>{restore.error}</ErrorText>
-          <ul className="m-0 mt-2 flex list-none flex-col p-0">
-            {deletedLots.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
-                <span className="text-sm text-muted">{l.name}</span>
-                <button type="button" className="btn px-3 text-[13px]" disabled={restore.busy} onClick={() => void restore.run(() => restoreLot(l.id))}>
-                  Restaurar
-                </button>
-              </li>
+          <div className="mt-2 flex flex-col gap-3">
+            {deletedGroups.map((g) => (
+              <section key={g.at} aria-label={`Excluídos em ${whenText(g.at)}`} className="flex flex-col">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="k text-xs">Excluídos em {whenText(g.at)}</span>
+                  {g.lots.length > 1 ? (
+                    <button type="button" className="btn shrink-0 whitespace-nowrap px-3 text-[13px]" disabled={restore.busy} onClick={() => void restore.run(() => restoreLots(g.lots.map((l) => l.id)))}>
+                      Restaurar os {g.lots.length}
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="m-0 mt-1 flex list-none flex-col p-0">
+                  {g.lots.map((l) => (
+                    <li key={l.id} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
+                      <span className="text-sm text-muted">{l.name}</span>
+                      <button type="button" className="btn px-3 text-[13px]" disabled={restore.busy} aria-label={`Restaurar ${l.name}`} onClick={() => void restore.run(() => restoreLot(l.id))}>
+                        Restaurar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         </details>
       ) : null}
 
       {open?.kind === 'novo' ? <NewLotSheet onClose={close} /> : null}
       {open?.kind === 'importar' ? <ImportHerdSheet onClose={close} /> : null}
+      {open?.kind === 'desfazer' ? <UndoImportSheet onClose={close} /> : null}
       {open?.kind === 'mover' && current ? <MoveSheet lotId={current.lot.id} onClose={close} /> : null}
       {open?.kind === 'pesar' && current ? <WeighSheet lot={current} onClose={close} /> : null}
       {open?.kind === 'alterar' && current ? <ChangeSheet lot={current} onClose={close} /> : null}

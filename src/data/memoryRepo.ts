@@ -194,7 +194,7 @@ export function createMemoryBackend() {
       if (!inicio || inicio.type !== 'inicio' || inicio.heads <= 0 || inicio.weightKg <= 0) {
         throw new RepoError('Não deu para criar o lote: formação inválida.');
       }
-      if (!lots.some((l) => l.id === lot.id)) lots.push({ ...lot, deletedAt: null });
+      if (!lots.some((l) => l.id === lot.id)) lots.push({ ...lot, deletedAt: null, createdAt: new Date().toISOString() });
       return structuredClone(insertEvents(lot.farmId, list));
     },
 
@@ -226,6 +226,21 @@ export function createMemoryBackend() {
       if (!l) return;
       editor(l.farmId);
       l.deletedAt = deletedAt;
+    },
+
+    async setLotsDeleted(lotIds, deletedAt) {
+      online('setLotsDeleted');
+      const list = lots.filter((x) => lotIds.includes(x.id));
+      for (const l of list) editor(l.farmId);
+      for (const l of list) l.deletedAt = deletedAt;
+    },
+
+    async renameLot(lotId, name) {
+      online('renameLot');
+      const l = lots.find((x) => x.id === lotId);
+      if (!l) return;
+      editor(l.farmId);
+      l.name = name;
     },
 
     async listReports(farmId) {

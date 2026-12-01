@@ -138,7 +138,8 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
       run('ler a fazenda', async (): Promise<FarmData> => {
         const doing = 'ler a fazenda';
         const live = (table: keyof typeof COLS) =>
-          client.from(table).select(COLS[table]).eq('farm_id', farmId).is('deleted_at', null);
+          // `as string`: com a união de todas as listas de colunas o TypeScript desiste de tipar o select.
+          client.from(table).select(COLS[table] as string).eq('farm_id', farmId).is('deleted_at', null);
         // As tabelas do caderno chegam numa migração posterior. Enquanto ela não for
         // rodada, a fazenda abre normalmente, só sem caderno e sem chuva.
         let notebookReady = true;
@@ -248,6 +249,18 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
       run('alterar o lote', async () => {
         const { error } = await client.from('lots').update({ deleted_at: deletedAt }).eq('id', lotId);
         check(error, 'alterar o lote');
+      }),
+
+    setLotsDeleted: (lotIds, deletedAt) =>
+      run('alterar os lotes', async () => {
+        const { error } = await client.from('lots').update({ deleted_at: deletedAt }).in('id', lotIds);
+        check(error, 'alterar os lotes');
+      }),
+
+    renameLot: (lotId, name) =>
+      run('renomear o lote', async () => {
+        const { error } = await client.from('lots').update({ name }).eq('id', lotId);
+        check(error, 'renomear o lote');
       }),
 
     listReports: (farmId) =>

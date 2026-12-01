@@ -335,6 +335,50 @@ export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView
   );
 }
 
+/** Troca só o nome: o histórico, os piquetes e as pesagens continuam do mesmo lote. */
+function RenameLot({ lotId, current }: { lotId: string; current: string }) {
+  const renameLot = useApp((s) => s.renameLot);
+  const [name, setName] = useState(current);
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run } = useAction();
+  const changed = name.trim() !== '' && name.trim() !== current;
+
+  return (
+    <form
+      className="mt-2 flex flex-col gap-2 border-t border-line pt-3.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setSaved(false);
+        void run(() => renameLot(lotId, name), () => setSaved(true));
+      }}
+    >
+      <Field label="Nome do lote" hint="Muda só o nome. O histórico continua o mesmo.">
+        {(id) => (
+          <input
+            id={id}
+            className="in"
+            value={name}
+            maxLength={60}
+            onChange={(e) => {
+              setName(e.target.value);
+              setSaved(false);
+            }}
+          />
+        )}
+      </Field>
+      <ErrorText>{error}</ErrorText>
+      {saved && !changed ? (
+        <p className="m-0 text-sm text-lime" role="status">
+          Nome alterado.
+        </p>
+      ) : null}
+      <button type="submit" className="btn self-start" disabled={busy || !changed}>
+        {busy ? 'Gravando…' : 'Renomear'}
+      </button>
+    </form>
+  );
+}
+
 /** Histórico do lote: cada registro pode ser apagado (suave) e a exclusão pode ser desfeita. */
 export function HistorySheet({ lot, onClose }: { lot: LotView; onClose: () => void }) {
   const fv = useFarmView();
@@ -423,6 +467,8 @@ export function HistorySheet({ lot, onClose }: { lot: LotView; onClose: () => vo
           </ul>
         </details>
       ) : null}
+
+      {canEdit ? <RenameLot key={lot.lot.id} lotId={lot.lot.id} current={lot.lot.name} /> : null}
 
       {canEdit ? <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3.5">
         {confirm === 'lote' ? (

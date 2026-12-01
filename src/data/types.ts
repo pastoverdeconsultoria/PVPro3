@@ -40,6 +40,8 @@ export interface Lot {
   farmId: string;
   name: string;
   deletedAt: string | null;
+  /** Quando o lote foi gravado (hora do servidor). Serve para achar os lotes de uma mesma importação. */
+  createdAt?: string | null;
 }
 
 export type ModuleCondition = 'extensiva' | 'adubada';
@@ -215,6 +217,9 @@ export interface Repo {
   /** Apaga de forma suave (ou desfaz, com `null`) um grupo de registros de uma vez. */
   setEventsDeleted(eventIds: string[], deletedAt: string | null): Promise<void>;
   setLotDeleted(lotId: string, deletedAt: string | null): Promise<void>;
+  /** Exclui (suave) ou restaura vários lotes numa instrução só: todos mudam ou nenhum muda. */
+  setLotsDeleted(lotIds: string[], deletedAt: string | null): Promise<void>;
+  renameLot(lotId: string, name: string): Promise<void>;
 
   /** Só os relatos do caderno, para conferir se chegou coisa nova sem reler a fazenda inteira. */
   listReports(farmId: string): Promise<FieldReport[]>;

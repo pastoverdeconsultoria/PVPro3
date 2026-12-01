@@ -47,6 +47,8 @@ export interface NewLotInput {
 /** Resultado da importação do rebanho por planilha. */
 export interface ImportLotsResult {
   imported: number;
+  /** Lotes criados nesta importação, para poder desfazê-la de uma vez. */
+  lotIds: string[];
   /** Linhas que o servidor ou a conferência recusaram, com o motivo. */
   failed: { line: number; name: string; error: string }[];
 }
@@ -117,6 +119,11 @@ export interface AppState {
   restoreEvent(lotId: string, eventId: string): Promise<Result<void>>;
   deleteLot(lotId: string): Promise<Result<void>>;
   restoreLot(lotId: string): Promise<Result<void>>;
+  /** Exclui (suave) vários lotes de uma vez, como os de uma importação. Devolve quantos saíram. */
+  deleteLots(lotIds: string[]): Promise<Result<number>>;
+  /** Restaura de uma vez lotes excluídos juntos. Para se algum nome já estiver em uso. */
+  restoreLots(lotIds: string[]): Promise<Result<number>>;
+  renameLot(lotId: string, name: string): Promise<Result<void>>;
 
   /** Confere se chegou relato novo no caderno, sem reler a fazenda inteira. Falha em silêncio. */
   refreshReports(): Promise<void>;
@@ -626,7 +633,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (!input.category.trim()) return fail('Escolha a categoria.');
         if (input.paddockId && !data.paddocks.some((p) => p.id === input.paddockId)) return fail('Piquete não encontrado.');
 
-        const lot: Lot = { id: crypto.randomUUID(), farmId: data.farm.id, name, deletedAt: null };
+        // createdAt aqui é só para a tela até a próxima leitura; no banco vale a hora do servidor.
+        const lot: Lot = { id: crypto.randomUUID(), farmId: data.farm.id, name, deletedAt: null, createdAt: now().toISOString() };
         const events: LotEvent[] = [
           { id: crypto.randomUUID(), lotId: lot.id, date: input.date, type: 'inicio', heads: input.heads, weightKg: input.weightKg, category: input.category },
         ];
@@ -642,10 +650,14 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       },
 
       async importLots(rows) {
-        const result: ImportLotsResult = { imported: 0, failed: [] };
+        const result: ImportLotsResult = { imported: 0, lotIds: [], failed: [] };
         for (const row of rows) {
           const r = await get().createLot(row);
-          if (r.ok) result.imported++;
+          if (r.ok) {
+            result.imported++;
+            const created = get().data?.lots.find((l) => !l.deletedAt && l.name.toLowerCase() === row.name.trim().toLowerCase());
+            if (created) result.lotIds.push(created.id);
+          }
           else result.failed.push({ line: row.line, name: row.name, error: r.error });
         }
         return result;
@@ -799,6 +811,48 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         }
         const r = await attempt('restaurar o lote', () => repo.setLotDeleted(lotId, null));
         if (r.ok) patchData((d) => ({ ...d, lots: d.lots.map((l) => (l.id === lotId ? { ...l, deletedAt: null } : l)) }));
+        return r;
+      },
+
+      async deleteLots(lotIds) {
+        const data = get().data;
+        if (!data) return fail('Nenhuma fazenda aberta.');
+        const ids = data.lots.filter((l) => !l.deletedAt && lotIds.includes(l.id)).map((l) => l.id);
+        if (!ids.length) return fail('Nenhum lote para excluir.');
+        const deletedAt = now().toISOString();
+        const r = await attempt('excluir os lotes', () => repo.setLotsDeleted(ids, deletedAt));
+        if (!r.ok) return r;
+        patchData((d) => ({ ...d, lots: d.lots.map((l) => (ids.includes(l.id) ? { ...l, deletedAt } : l)) }));
+        return { ok: true, value: ids.length };
+      },
+
+      async restoreLots(lotIds) {
+        const data = get().data;
+        if (!data) return fail('Nenhuma fazenda aberta.');
+        const back = data.lots.filter((l) => l.deletedAt && lotIds.includes(l.id));
+        if (!back.length) return fail('Nenhum lote para restaurar.');
+        const active = new Set(data.lots.filter((l) => !l.deletedAt).map((l) => l.name.toLowerCase()));
+        const clash = back.filter((l) => active.has(l.name.toLowerCase())).map((l) => l.name);
+        if (clash.length) return fail(`Já existe lote com o nome: ${clash.join(', ')}. Renomeie ou exclua antes de restaurar.`);
+        const ids = back.map((l) => l.id);
+        const r = await attempt('restaurar os lotes', () => repo.setLotsDeleted(ids, null));
+        if (!r.ok) return r;
+        patchData((d) => ({ ...d, lots: d.lots.map((l) => (ids.includes(l.id) ? { ...l, deletedAt: null } : l)) }));
+        return { ok: true, value: ids.length };
+      },
+
+      async renameLot(lotId, rawName) {
+        const data = get().data;
+        const lot = data?.lots.find((l) => l.id === lotId && !l.deletedAt);
+        if (!data || !lot) return fail('Lote não encontrado.');
+        const name = rawName.trim();
+        if (!name) return fail('O lote precisa de nome.');
+        if (name === lot.name) return { ok: true, value: undefined };
+        if (data.lots.some((l) => !l.deletedAt && l.id !== lotId && l.name.toLowerCase() === name.toLowerCase())) {
+          return fail(`Já existe um lote chamado ${name}.`);
+        }
+        const r = await attempt('renomear o lote', () => repo.renameLot(lotId, name));
+        if (r.ok) patchData((d) => ({ ...d, lots: d.lots.map((l) => (l.id === lotId ? { ...l, name } : l)) }));
         return r;
       },
 

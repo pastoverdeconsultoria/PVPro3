@@ -10,7 +10,7 @@ export const COLS = {
   farms: 'id,name,municipality,centroid_lat,centroid_lon,share_token',
   paddocks: 'id,farm_id,name,folder,geom,area_ha,species,is_grazing,initial_last_exit,sort',
   water_points: 'id,farm_id,name,lat,lon',
-  lots: 'id,farm_id,name,deleted_at',
+  lots: 'id,farm_id,name,created_at,deleted_at',
   modules: 'id,farm_id,name,color,occupation_days,planned_lot_id,condition,m_ref',
   module_compositions: 'id,module_id,paddock_id,ord,valid_from',
   lot_events:
@@ -58,8 +58,15 @@ export function rowToWaterPoint(r: Row): WaterPoint {
   return { id: r.id, farmId: r.farm_id, name: r.name ?? null, lat: num(r.lat), lon: num(r.lon) };
 }
 
+/** Data e hora em ISO, venha como texto (API) ou como Date (driver do Postgres nos testes). */
+function isoOrNull(v: unknown): string | null {
+  if (v == null || v === '') return null;
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function rowToLot(r: Row): Lot {
-  return { id: r.id, farmId: r.farm_id, name: r.name, deletedAt: r.deleted_at ? String(r.deleted_at) : null };
+  return { id: r.id, farmId: r.farm_id, name: r.name, deletedAt: r.deleted_at ? String(r.deleted_at) : null, createdAt: isoOrNull(r.created_at) };
 }
 
 export function rowToModule(r: Row): Module {

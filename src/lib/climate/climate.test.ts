@@ -7,7 +7,7 @@ import { deriveFarm } from '../farm/farmView';
 import { moduleViews } from '../farm/modules';
 import { addDays } from '../lots/dates';
 import type { LotEvent } from '../lots/types';
-import { createOpenMeteoApi, dayAt, mergeDaily, roundCoord, type ClimateSeries } from './openMeteo';
+import { climateCache, createOpenMeteoApi, dayAt, mergeDaily, roundCoord, type ClimateSeries } from './openMeteo';
 import { buildScenarios, etoHargreaves, fhOf, KC_PASTURE, monthOffset, monthSeries, weatherOn, type MonthClimate } from './water';
 
 const TODAY = '2026-11-15';
@@ -46,6 +46,16 @@ describe('série do Open-Meteo', () => {
     expect(dayAt(s, '2026-11-13')).toEqual({ tmax: 28, tmin: 18, rain: 12 });
     expect(dayAt(s, '2026-11-09')).toBeNull();
     expect(dayAt(s, '2026-11-14')).toBeNull();
+  });
+
+  it('ignora e apaga a cópia antiga do aparelho (anterior ao ERA5)', () => {
+    localStorage.clear();
+    const old: ClimateSeries = { lat: -14.27, lon: -39.43, start: '2026-11-10', tmax: [30], tmin: [20], rain: [99], forecastFrom: '2026-11-11', fetchedAt: 'antes' };
+    localStorage.setItem('pvpro3:clima:-14.27,-39.43', JSON.stringify(old));
+    expect(climateCache.load(-14.27, -39.43)).toBeNull();
+    climateCache.save({ ...old, rain: [1], fetchedAt: 'agora' });
+    expect(climateCache.load(-14.27, -39.43)?.rain).toEqual([1]);
+    expect(localStorage.getItem('pvpro3:clima:-14.27,-39.43')).toBeNull();
   });
 
   it('pede o ERA5 ao arquivo e, onde os dois têm o dia, fica com o ERA5', async () => {

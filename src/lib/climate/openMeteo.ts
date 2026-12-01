@@ -117,7 +117,22 @@ export function createOpenMeteoApi(fetchImpl: typeof fetch = (...a) => fetch(...
   };
 }
 
-const cacheKey = (lat: number, lon: number) => `pvpro3:clima:${roundCoord(lat)},${roundCoord(lon)}`;
+// "era5" no nome: a cópia antiga (IFS, antes de dez 2026) deixa de ser lida e o aparelho busca de novo.
+const CACHE_PREFIX = 'pvpro3:clima-era5:';
+const OLD_PREFIX = 'pvpro3:clima:';
+const cacheKey = (lat: number, lon: number) => `${CACHE_PREFIX}${roundCoord(lat)},${roundCoord(lon)}`;
+
+/** Apaga cópias do formato antigo, para não ocupar espaço do aparelho à toa. */
+function dropOldCopies(): void {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(OLD_PREFIX)) localStorage.removeItem(k);
+    }
+  } catch {
+    /* sem acesso ao armazenamento: nada a limpar */
+  }
+}
 
 /** Cópia do clima no aparelho: abre sem sinal e evita baixar dez anos a cada visita. */
 export const climateCache = {
@@ -130,6 +145,7 @@ export const climateCache = {
     }
   },
   save(series: ClimateSeries): void {
+    dropOldCopies();
     try {
       localStorage.setItem(cacheKey(series.lat, series.lon), JSON.stringify(series));
     } catch {

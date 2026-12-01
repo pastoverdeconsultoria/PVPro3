@@ -80,20 +80,36 @@ function Historico() {
     <div className="flex flex-col gap-4 desk:gap-5">
       <Header lead={`${formatBr(a.from)} a ${formatBr(a.to)} · ${a.days} ${a.days === 1 ? 'dia' : 'dias'} · lotação = UA-dia ÷ área ÷ dias do período`} />
 
-      <section aria-label="Lotação global no período" className="rounded-card bg-lime p-6 text-ink">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">{a.partial ? 'Lotação global no período' : 'Lotação global anual'}</span>
-        <p className="m-0 mt-3 flex items-baseline gap-3">
-          <span className="big text-[52px] desk:text-[68px]">{nf(a.uaHa ?? 0, 2)}</span>
-          <span className="font-display text-[22px] font-bold">UA/ha</span>
-        </p>
-        <p className="m-0 mt-3 text-sm">
-          {nf(a.uaDays, 0)} UA-dia em {nf(a.areaHa, 1)} ha úteis.
-        </p>
-        {pasture ? (
-          <p className="m-0 mt-1.5 text-sm">
-            <b>{nf(a.uapHa ?? 0, 2)} UA/ha de pasto</b>, descontado o que o suplemento substitui.
+      {/* No computador o número fica à esquerda e a composição dele à direita, para o cartão não sobrar vazio. */}
+      <section aria-label="Lotação global no período" className="grid gap-5 rounded-card bg-lime p-5 text-ink desk:grid-cols-[minmax(260px,1fr)_2fr] desk:items-center desk:gap-8 desk:p-6">
+        <div className="flex flex-col">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">{a.partial ? 'Lotação global no período' : 'Lotação global anual'}</span>
+          <p className="m-0 mt-3 flex items-baseline gap-3">
+            <span className="big text-[52px] desk:text-[68px]">{nf(a.uaHa ?? 0, 2)}</span>
+            <span className="font-display text-[22px] font-bold">UA/ha</span>
           </p>
-        ) : null}
+          {pasture ? (
+            <p className="m-0 mt-1 text-sm">
+              <b>{nf(a.uapHa ?? 0, 2)} UA/ha de pasto</b>, descontado o que o suplemento substitui.
+            </p>
+          ) : null}
+        </div>
+        <dl className="m-0 grid grid-cols-2 gap-2 desk:grid-cols-4 desk:gap-3">
+          {[
+            { label: 'UA média no pasto', value: nf(a.uaDays / a.days, 0), unit: 'UA' },
+            { label: 'Área útil', value: nf(a.areaHa, 1), unit: 'ha' },
+            { label: 'Período', value: nf(a.days, 0), unit: a.days === 1 ? 'dia' : 'dias' },
+            { label: 'Acumulado', value: nf(a.uaDays, 0), unit: 'UA-dia' },
+          ].map((x) => (
+            <div key={x.label} className="flex flex-col gap-1 rounded-[14px] bg-ink/[0.07] px-3.5 py-3">
+              <dt className="text-xs font-semibold">{x.label}</dt>
+              <dd className="m-0 flex items-baseline gap-1.5">
+                <span className="big text-[24px] desk:text-[28px]">{x.value}</span>
+                <span className="text-xs font-semibold">{x.unit}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {a.partial ? (

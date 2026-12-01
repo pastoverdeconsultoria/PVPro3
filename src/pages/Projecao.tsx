@@ -77,6 +77,10 @@ export function Projecao() {
   // O pior mês e o aviso usam o pasto como está marcado (ou o calibrado).
   const worst = future.reduce((a, k) => ((sc.capacity[1].get(k) ?? 0) < (sc.capacity[1].get(a) ?? 0) ? k : a), 0);
   const worstCap = sc.capacity[1].get(worst) ?? 0;
+  // Média dos próximos 12 meses (o atual e os 11 seguintes), ponderada pelos dias de cada mês.
+  const yearKs = future.slice(0, 12);
+  const yearDays = yearKs.reduce((t, k) => t + (sc.months.get(k)?.days ?? 0), 0);
+  const yearAvg = (s: ProjSeries) => (yearDays ? yearKs.reduce((t, k) => t + valueAt(s, k) * (sc.months.get(k)?.days ?? 0), 0) / yearDays : 0);
   const excessUa = Math.max(0, (sc.current - worstCap) * sc.areaHa);
   const asIs = new Set(sc.units.map((u) => u.condition));
   const asIsText = !two ? 'pelo M calibrado' : asIs.size > 1 ? 'com cada módulo na condição marcada' : asIs.has('adubada') ? 'como pasto adubado' : 'como pasto sem adubação';
@@ -153,6 +157,36 @@ export function Projecao() {
             })}
           </div>
           <span className="k text-xs">da capacidade do mês, cenário normal</span>
+        </section>
+        <section aria-label="Média do ano" className="card flex flex-[1_1_100%] flex-col gap-1 desk:flex-[1_1_150px]">
+          <span className="k">Média do ano</span>
+          <div className="mt-auto flex flex-wrap gap-x-8 gap-y-2 pt-3">
+            {sc.series.map((s) => {
+              const avg = yearAvg(s);
+              const balance = avg - sc.current;
+              return (
+                <p key={s.key} className="m-0 flex flex-col" data-serie={s.key}>
+                  <span className="k flex items-center gap-1.5 text-xs">
+                    <Swatch color={SERIES_COLOR[s.key]} />
+                    {s.label}
+                  </span>
+                  <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+                    <span className="big text-[24px]">{nf(avg, 2)}</span>
+                    <span className="k text-xs">UA/ha</span>
+                  </span>
+                  {sc.current > 0 ? (
+                    <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-lime'}`}>
+                      {balance < 0 ? '−' : '+'}
+                      {nf(Math.abs(balance), 2)} sobre hoje
+                    </span>
+                  ) : null}
+                </p>
+              );
+            })}
+          </div>
+          <span className="k text-xs">
+            {shortMonth(now, year)} a {shortMonth(sc.months.get(11)!, year)}, cenário normal
+          </span>
         </section>
         <section aria-label="Pior mês" className="card flex flex-[1_1_100%] flex-col gap-1 desk:flex-[1_1_150px]">
           <span className="k">Pior mês</span>

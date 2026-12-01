@@ -104,7 +104,10 @@ describe('análise', () => {
     const util = s().data!.paddocks.filter((p) => p.isGrazing).reduce((sum, p) => sum + p.areaHa, 0);
     expect(hero.textContent).toContain('Lotação global no período');
     expect(hero.textContent).toContain(`${nf(90 / util, 2)}UA/ha`);
-    expect(hero.textContent).toContain(`${nf(90 * 21, 0)} UA-dia em ${nf(util, 1)} ha úteis.`);
+    expect(hero.textContent).toContain(`Acumulado${nf(90 * 21, 0)}UA-dia`);
+    expect(hero.textContent).toContain(`Área útil${nf(util, 1)}ha`);
+    expect(hero.textContent).toContain('UA média no pasto90UA');
+    expect(hero.textContent).toContain('Período21dias');
     expect(screen.getByText(new RegExp(`${formatBr(addDays(today(), -20))} a ${formatBr(today())} · 21 dias`))).toBeTruthy();
     expect(screen.getByText(/O registro tem 21 dias\. A lotação anual só fecha com um ano/)).toBeTruthy();
 

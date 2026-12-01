@@ -75,6 +75,13 @@ describe('projeção', () => {
     expect(values[1] / values[0]).toBeCloseTo(105 / 40, 1);
     expect(screen.getByRole('img', { name: /capacidade/ }).querySelectorAll('polyline[data-serie]')).toHaveLength(2);
 
+    // Média dos 12 meses à frente, nas duas projeções, ao lado do mês atual e do pior mês.
+    const media = screen.getByRole('region', { name: 'Média do ano' });
+    const avgs = [...media.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
+    expect(avgs).toHaveLength(2);
+    expect(avgs[1]).toBeGreaterThan(avgs[0]);
+    expect(avgs[0]).toBeLessThanOrEqual(Number(capacityOf(40).toFixed(2)));
+
     const params = screen.getByRole('region', { name: 'Parâmetros' });
     expect(params.textContent).toContain('Sem adubação: M 40 · Adubado: M 105');
     // Um ou dois meses com lotação, conforme o dia do mês em que o teste roda: longe dos seis exigidos.

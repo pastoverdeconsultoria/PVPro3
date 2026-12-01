@@ -72,7 +72,7 @@ async function getDaily(url: string, fetchImpl: typeof fetch): Promise<Daily> {
   }
 }
 
-/** Junta arquivo e previsão numa série contínua. Onde os dois têm o dia, vale o mais recente (previsão). */
+/** Junta as partes numa série contínua. Onde duas partes têm o dia, vale a que vem depois na lista. */
 export function mergeDaily(lat: number, lon: number, today: IsoDate, parts: Daily[], fetchedAt: string): ClimateSeries {
   const first = parts.map((p) => p.time[0]).sort()[0];
   const last = parts.map((p) => p.time[p.time.length - 1]).sort().pop()!;
@@ -104,11 +104,15 @@ export function createOpenMeteoApi(fetchImpl: typeof fetch = (...a) => fetch(...
       const lat = roundCoord(latRaw);
       const lon = roundCoord(lonRaw);
       const where = `latitude=${lat}&longitude=${lon}&daily=${DAILY}&timezone=auto`;
-      // O arquivo ERA5 chega com alguns dias de atraso; a outra consulta cobre os últimos 92 dias e a previsão.
-      const archive = `https://archive-api.open-meteo.com/v1/archive?${where}&start_date=${addDays(today, -365 * HISTORY_YEARS - 3)}&end_date=${addDays(today, -6)}`;
+      // `models=era5` é obrigatório: sem ele o arquivo entrega o "melhor modelo", que a
+      // partir de 2017 é o ECMWF IFS. Na validação contra a estação ANA 01439006 (dez 2026)
+      // o IFS deu chuva 45% acima da estação; o ERA5, cerca de 14%.
+      const archive = `https://archive-api.open-meteo.com/v1/archive?${where}&models=era5&start_date=${addDays(today, -365 * HISTORY_YEARS - 3)}&end_date=${addDays(today, -6)}`;
+      // O ERA5 chega com alguns dias de atraso; a previsão cobre esses últimos dias e os próximos.
       const recent = `https://api.open-meteo.com/v1/forecast?${where}&past_days=92&forecast_days=8`;
       const [a, r] = await Promise.all([getDaily(archive, fetchImpl), getDaily(recent, fetchImpl)]);
-      return mergeDaily(lat, lon, today, [a, r], new Date().toISOString());
+      // Onde os dois têm o dia, vale o ERA5 (vem por último); a previsão só preenche o que ele ainda não tem.
+      return mergeDaily(lat, lon, today, [r, a], new Date().toISOString());
     },
   };
 }

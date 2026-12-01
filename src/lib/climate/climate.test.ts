@@ -7,7 +7,7 @@ import { deriveFarm } from '../farm/farmView';
 import { moduleViews } from '../farm/modules';
 import { addDays } from '../lots/dates';
 import type { LotEvent } from '../lots/types';
-import { dayAt, mergeDaily, roundCoord, type ClimateSeries } from './openMeteo';
+import { createOpenMeteoApi, dayAt, mergeDaily, roundCoord, type ClimateSeries } from './openMeteo';
 import { buildScenarios, etoHargreaves, fhOf, KC_PASTURE, monthOffset, monthSeries, weatherOn, type MonthClimate } from './water';
 
 const TODAY = '2026-11-15';
@@ -46,6 +46,23 @@ describe('série do Open-Meteo', () => {
     expect(dayAt(s, '2026-11-13')).toEqual({ tmax: 28, tmin: 18, rain: 12 });
     expect(dayAt(s, '2026-11-09')).toBeNull();
     expect(dayAt(s, '2026-11-14')).toBeNull();
+  });
+
+  it('pede o ERA5 ao arquivo e, onde os dois têm o dia, fica com o ERA5', async () => {
+    const urls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      urls.push(url);
+      const daily = url.includes('archive-api')
+        ? { time: ['2026-11-05', '2026-11-06'], temperature_2m_max: [30, 31], temperature_2m_min: [20, 21], precipitation_sum: [1, 2] }
+        : { time: ['2026-11-06', '2026-11-07'], temperature_2m_max: [35, 32], temperature_2m_min: [25, 22], precipitation_sum: [9, 3] };
+      return new Response(JSON.stringify({ daily }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const s = await createOpenMeteoApi(fakeFetch).fetch(-14.27, -39.43, '2026-11-12');
+    const archive = urls.find((u) => u.includes('archive-api'))!;
+    expect(new URL(archive).searchParams.get('models')).toBe('era5');
+    expect(dayAt(s, '2026-11-05')).toEqual({ tmax: 30, tmin: 20, rain: 1 });
+    expect(dayAt(s, '2026-11-06')).toEqual({ tmax: 31, tmin: 21, rain: 2 });
+    expect(dayAt(s, '2026-11-07')).toEqual({ tmax: 32, tmin: 22, rain: 3 });
   });
 });
 

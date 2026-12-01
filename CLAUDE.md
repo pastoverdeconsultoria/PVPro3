@@ -81,6 +81,7 @@ Princípio central, herdado do que o simulador acertou e do que o PV Pro errou v
 ## Clima
 
 - Dados pelo **centroide** da fazenda, como no PV Pro: Open-Meteo (ERA5) para histórico de Tmax, Tmin e chuva. Não depende de pluviômetro para o histórico.
+- O arquivo do Open-Meteo é pedido com **`models=era5`** (dez 2026). Sem o parâmetro ele entrega o IFS a partir de 2017, que na validação contra a estação ANA 01439006 deu chuva 45% acima da estação; o ERA5 deu cerca de 14% acima. Onde arquivo e previsão têm o mesmo dia, vale o ERA5.
 - **Chuva real** registrada (pluviômetro ou vaqueiro) tem prioridade sobre a estimada do dia. Gráfico com os dois, marcando qual é qual.
 - No simulador o clima é **sintético e determinístico** (`rnd` com seed, normais de Itapetinga). Substituir pela API real.
 - ETo por Hargreaves-Samani (precisa de latitude e Tmax/Tmin). Balanço hídrico diário simples com CAD de 75 mm e **Kc 1,0 o ano todo** (`KC_PASTURE`), desde 28 nov 2026. O simulador usava Kc mensal (0,6 no inverno, 1,2 no verão).

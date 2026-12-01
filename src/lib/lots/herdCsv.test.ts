@@ -59,6 +59,19 @@ describe('parseHerdCsv', () => {
     expect(b.warnings.join(' ')).toMatch(/data de hoje/);
   });
 
+  it('reconhece vaca descarte escrita de vários jeitos, sem confundir com vacas', () => {
+    const csv = [
+      'Lote;Cabeças;Peso médio (kg);Categoria;Piquete;Data;Pesado na balança',
+      'D1;10;;Vaca de descarte;p01;10/11/2026;',
+      'D2;10;;vacas descarte;p01;10/11/2026;',
+      'D3;10;;Descarte;p01;10/11/2026;',
+      'V1;10;;Vacas;p01;10/11/2026;',
+    ].join('\n');
+    const r = parseHerdCsv(csv, ctx);
+    expect(r.rows.map((x) => x.category)).toEqual(['Vacas descarte', 'Vacas descarte', 'Vacas descarte', 'Vacas']);
+    expect(r.rows.every((x) => x.errors.length === 0 && x.weightKg === 450)).toBe(true);
+  });
+
   it('aponta cada erro na linha certa', () => {
     const csv = [
       'lote;cabecas;peso_medio_kg;categoria;piquete;data;pesado_na_balanca',

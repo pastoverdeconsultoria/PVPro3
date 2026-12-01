@@ -150,14 +150,27 @@ function parseYesNo(text: string): boolean | null {
   return null;
 }
 
+/**
+ * Forma de comparar nomes de categoria: palavra por palavra, sem acento, sem
+ * plural e sem "de/da/do". Assim "vaca", "Vacas", "vaca de descarte" e
+ * "vacas descarte" casam com a categoria certa.
+ */
+const categoryKey = (s: string) =>
+  s
+    .split(/\s+/)
+    .map(normalizeKey)
+    .filter((w) => w && !['de', 'da', 'do', 'das', 'dos'].includes(w))
+    .map((w) => w.replace(/s$/, ''))
+    .join(' ');
+
+/** "Descarte" sozinho é o jeito comum de escrever vaca descarte na planilha. */
+const CATEGORY_ALIASES: Record<string, string> = { descarte: 'Vacas descarte' };
+
 function categoryOf(text: string): readonly [string, number] | null {
-  const t = normalizeKey(text);
+  const t = categoryKey(text);
   if (!t) return null;
-  // Aceita singular e plural ("vaca", "vacas", "novilha", "bezerro").
-  return CATEGORIES.find(([c]) => {
-    const k = normalizeKey(c);
-    return k === t || k === `${t}s` || k.replace(/s$/, '') === t;
-  }) ?? null;
+  const name = CATEGORY_ALIASES[t];
+  return CATEGORIES.find(([c]) => (name ? c === name : categoryKey(c) === t)) ?? null;
 }
 
 /** Lê a planilha e confere cada linha contra a fazenda, sem gravar nada. */

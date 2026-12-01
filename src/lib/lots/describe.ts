@@ -8,6 +8,7 @@ export const CATEGORIES: readonly (readonly [name: string, defaultKg: number])[]
   ['Novilhas', 330],
   ['Engorda', 440],
   ['Vacas', 450],
+  ['Vacas descarte', 450],
   ['Touros', 650],
 ];
 

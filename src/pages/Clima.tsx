@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { EstimatedClimate } from '../components/EstimatedClimate';
 import { ErrorText, Field, useAction } from '../components/ui';
 import { monthLabel, rainByDay, rainByMonth, rainOn } from '../lib/farm/rain';
+import { rainByYear } from '../lib/farm/rainTotals';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
 import { useApp } from '../state/AppContext';
@@ -25,6 +26,8 @@ export function Clima() {
   const days = rainByDay(rain);
   const months = rainByMonth(rain);
   const thisMonth = months.find((m) => m.month === todayLocal().slice(0, 7));
+  const years = rainByYear(months);
+  const thisYear = years.find((y) => y.year === todayLocal().slice(0, 4));
   const already = rainOn(rain, date);
 
   const submit = (mode: RainMode) => (e?: FormEvent) => {
@@ -57,6 +60,10 @@ export function Clima() {
           </p>
           <p className="m-0 mt-2.5 text-sm">
             {thisMonth ? `${thisMonth.days} ${thisMonth.days === 1 ? 'dia com leitura' : 'dias com leitura'} no mês.` : 'Nenhuma leitura neste mês.'}
+          </p>
+          <p className="m-0 mt-1 text-sm" data-total-ano>
+            No ano de {todayLocal().slice(0, 4)}: <b>{thisYear ? `${nf(thisYear.mm, 1)} mm` : 'nenhuma leitura'}</b>
+            {thisYear ? ` em ${thisYear.days} ${thisYear.days === 1 ? 'dia' : 'dias'} com leitura` : ''}
           </p>
         </section>
 
@@ -121,6 +128,16 @@ export function Clima() {
                   {monthLabel(m.month)} <span className="k text-xs">· {m.days} {m.days === 1 ? 'dia' : 'dias'} com leitura</span>
                 </span>
                 <b>{nf(m.mm, 1)} mm</b>
+              </li>
+            ))}
+          </ul>
+          <ul className="m-0 flex list-none flex-col rounded-[12px] bg-bg p-0 px-3 text-sm" aria-label="Total por ano">
+            {years.map((y) => (
+              <li key={y.year} className="flex items-baseline justify-between gap-3 border-t border-line py-1.5 first:border-t-0">
+                <span>
+                  <b>Total de {y.year}</b> <span className="k text-xs">· {y.days} {y.days === 1 ? 'dia' : 'dias'} com leitura</span>
+                </span>
+                <b className="text-lime">{nf(y.mm, 1)} mm</b>
               </li>
             ))}
           </ul>

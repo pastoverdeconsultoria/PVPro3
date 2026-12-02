@@ -83,6 +83,7 @@ Princípio central, herdado do que o simulador acertou e do que o PV Pro errou v
 - Dados pelo **centroide** da fazenda, como no PV Pro: Open-Meteo (ERA5) para histórico de Tmax, Tmin e chuva. Não depende de pluviômetro para o histórico.
 - O arquivo do Open-Meteo é pedido com **`models=era5`** (dez 2026). Sem o parâmetro ele entrega o IFS a partir de 2017, que na validação contra a estação ANA 01439006 deu chuva 45% acima da estação; o ERA5 deu cerca de 14% acima. Onde arquivo e previsão têm o mesmo dia, vale o ERA5.
 - **Chuva real** registrada (pluviômetro ou vaqueiro) tem prioridade sobre a estimada do dia. Gráfico com os dois, marcando qual é qual.
+- **Total do ano** (2 dez 2026): abaixo do quadro de chuva, o ano civil até hoje e os 12 meses do quadro (some em dezembro, quando é o mesmo período), com estimada, registrada e normal **até a mesma data** (o mês corrente entra proporcional aos dias passados, `rainTotals`). No cartão do mês e na lista do registrado, o total registrado por ano.
 - No simulador o clima é **sintético e determinístico** (`rnd` com seed, normais de Itapetinga). Substituir pela API real.
 - ETo por Hargreaves-Samani (precisa de latitude e Tmax/Tmin). Balanço hídrico diário simples com CAD de 75 mm e **Kc 1,0 o ano todo** (`KC_PASTURE`), desde 28 nov 2026. O simulador usava Kc mensal (0,6 no inverno, 1,2 no verão).
 
@@ -106,6 +107,7 @@ eficiência de pastejo = 50%
 - **Conta inversa de N:** dada a meta de UA/ha, `need = meta × 11,25 / eficiência`; déficit = need − P; `kg N/ha = déficit × dias / (RN × FH)`. Sem dose quando FH < 0,5 (sem água, adubo não responde; a tela diz isso). Aviso de teto físico quando a meta passa de M_teto = 250.
 - N aplicado (registro de adubação, com data) tem efeito distribuído em 60 dias.
 - Alerta no painel quando a lotação atual passa 5% da capacidade projetada do mês.
+- **PDF da projeção** (2 dez 2026): botão "Baixar PDF" (e "Compartilhar PDF" no celular com Web Share) gera no aparelho, sem servidor, com jsPDF 4 + autotable carregados sob demanda e no precache offline. Mostra o escopo escolhido (fazenda ou módulo), os mesmos números da tela, gráfico, mês a mês, dose de N da meta digitada e parâmetros, com o aviso de hipótese. Dados montados na tela (`ProjectionReport`), desenho em `src/lib/report/projectionPdf.ts`. Fonte Helvetica (WinAnsi): `pdfText` troca −, →, ≥.
 
 **Não validado:** M calibrado, eficiência de 50%, CAD de 75 mm, consumo de 2,5% igual para todas as categorias. O simulador calibrou com 10–18% de erro **em dados que ele mesmo gerou**, o que não prova nada sobre fazenda real. Não vender a projeção como validada até testar.
 

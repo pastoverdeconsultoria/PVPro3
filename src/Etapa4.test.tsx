@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -153,6 +153,34 @@ describe('projeção', () => {
   });
 });
 
+describe('PDF da projeção', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('baixa o PDF com os números da tela e a dose de N da meta digitada', async () => {
+    const user = userEvent.setup();
+    const files: File[] = [];
+    // O jsdom não cria URL de arquivo: guarda o arquivo para conferir.
+    URL.createObjectURL = vi.fn((f: Blob) => {
+      files.push(f as File);
+      return 'blob:teste';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await withLot(90);
+    await openProjection(user);
+    await user.type(within(screen.getByRole('region', { name: 'Meta de lotação e dose de N' })).getByLabelText(/Meta de lotação de pasto/), '3');
+    await user.click(screen.getByRole('button', { name: 'Baixar PDF' }));
+
+    const status = await screen.findByText(/PDF de Fazenda gerado/, undefined, LAZY_WAIT);
+    expect(status.textContent).toMatch(/projecao-.*\.pdf, com a dose de N para 3,00 UA\/ha/);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(files).toHaveLength(1);
+    expect(files[0].type).toBe('application/pdf');
+    const head = new TextDecoder().decode(new Uint8Array(await files[0].arrayBuffer()).slice(0, 5));
+    expect(head).toBe('%PDF-');
+  });
+});
+
 describe('clima e painel', () => {
   it('a tela de Clima mostra a previsão e a chuva estimada ao lado da registrada', async () => {
     await s().addRain({ date: today(), mm: 33 }, 'somar');
@@ -166,6 +194,14 @@ describe('clima e painel', () => {
     expect(rows[11].textContent).toMatch(/1 dia com leitura/);
     expect(rows[0].textContent).toMatch(/registrada —/);
     expect(months.textContent).toMatch(/Estimada: ERA5 pelo centroide \(-14,86; -40,84\)/);
+    // Total do ano civil e dos 12 meses, com a normal cortada na mesma data.
+    const ano = within(months).getByRole('region', { name: `Total Ano de ${today().slice(0, 4)}` });
+    expect(ano.textContent).toMatch(/registrada33 mm1 dia com leitura/);
+    // Em dezembro o quadro começa em janeiro: os 12 meses seriam o próprio ano e não se repetem.
+    const doze = within(months).queryByRole('region', { name: 'Total 12 meses' });
+    if (today().slice(5, 7) === '12') expect(doze).toBeNull();
+    else expect(doze!.textContent).toMatch(/registrada33 mm/);
+    expect(screen.getByRole('region', { name: 'Chuva registrada no mês' }).textContent).toMatch(new RegExp(`No ano de ${today().slice(0, 4)}: 33,0 mm em 1 dia com leitura`));
   });
 
   it('o painel avisa quando a lotação de pasto passa da capacidade projetada do mês', async () => {

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { dayAt, HISTORY_YEARS } from '../lib/climate/openMeteo';
 import { monthOffset } from '../lib/climate/water';
-import { rainByMonth } from '../lib/farm/rain';
+import { monthLabel, rainByMonth } from '../lib/farm/rain';
+import { rainTotals, type RainTotal } from '../lib/farm/rainTotals';
 import { nf } from '../lib/format';
 import { addDays, formatDayMonth, todayLocal } from '../lib/lots/dates';
 import { useApp, useClimateModel } from '../state/AppContext';
@@ -89,10 +90,69 @@ export function EstimatedClimate() {
       <section className="card flex flex-col gap-3" aria-label="Chuva por mês">
         <h2 className="h2">Chuva por mês, 12 meses</h2>
         <RainMonthsChart months={months} />
+        <RainTotals totals={rainTotals(months, today)} today={today} />
         <p className="k m-0 text-xs">
-          Toque no mês para ver os números. Em mm. Estimada: ERA5 pelo centroide ({nf(series.lat, 2)}; {nf(series.lon, 2)}), pelo Open-Meteo. Registrada: o que foi lido no pluviômetro. Linha branca: a normal, média dos últimos {HISTORY_YEARS} anos. No cálculo, a chuva registrada entra no lugar da estimada, dia a dia; mês com poucos dias de leitura fica quase todo na estimada.
+          Toque no mês para ver os números. Em mm. Os totais comparam com a normal até a mesma data: o mês corrente entra proporcional aos dias passados. Estimada: ERA5 pelo centroide ({nf(series.lat, 2)}; {nf(series.lon, 2)}), pelo Open-Meteo. Registrada: o que foi lido no pluviômetro. Linha branca: a normal, média dos últimos {HISTORY_YEARS} anos. No cálculo, a chuva registrada entra no lugar da estimada, dia a dia; mês com poucos dias de leitura fica quase todo na estimada.
         </p>
       </section>
     </>
+  );
+}
+
+/** Total do ano civil e dos 12 meses, ao lado da normal até a mesma data. */
+function RainTotals({ totals, today }: { totals: { year: RainTotal; last12: RainTotal }; today: string }) {
+  const rows = [
+    { id: 'ano', title: `Ano de ${today.slice(0, 4)}`, sub: `jan a ${formatDayMonth(today)}`, t: totals.year },
+    { id: '12m', title: '12 meses', sub: `${monthLabel(totals.last12.from).slice(0, 3)}/${totals.last12.from.slice(2, 4)} a ${formatDayMonth(today)}`, t: totals.last12 },
+  ].filter((r) => r.id === 'ano' || totals.last12.from !== totals.year.from); // em dezembro os dois são o mesmo período
+  return (
+    <div className={`grid gap-2 ${rows.length > 1 ? "min-[560px]:grid-cols-2" : ""}`}>
+      {rows.map(({ id, title, sub, t }) => {
+        const used = t.real ? Math.max(t.real.mm, 0) : null;
+        const diff = t.normal == null || t.normal <= 0 ? null : t.estimated / t.normal - 1;
+        return (
+          <section key={id} aria-label={`Total ${title}`} className="flex flex-col gap-2 rounded-[14px] bg-bg p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <b className="font-display text-[16px]">{title}</b>
+              <span className="k text-xs">{sub}</span>
+            </div>
+            <dl className="m-0 grid grid-cols-3 gap-2">
+              <div className="flex flex-col">
+                <dt className="k text-xs">estimada</dt>
+                <dd className="big m-0 text-[22px] text-ramp-3">
+                  {nf(t.estimated, 0)} <span className="text-xs font-normal">mm</span>
+                </dd>
+              </div>
+              <div className="flex flex-col">
+                <dt className="k text-xs">registrada</dt>
+                <dd className={`big m-0 text-[22px] ${used == null ? 'text-unk' : 'text-lime'}`}>
+                  {used == null ? '—' : (
+                    <>
+                      {nf(used, 0)} <span className="text-xs font-normal">mm</span>
+                    </>
+                  )}
+                </dd>
+                {t.real ? <span className="k text-xs">{t.real.days} {t.real.days === 1 ? 'dia' : 'dias'} com leitura</span> : null}
+              </div>
+              <div className="flex flex-col">
+                <dt className="k text-xs">normal</dt>
+                <dd className="big m-0 text-[22px]">
+                  {t.normal == null ? '—' : (
+                    <>
+                      {nf(t.normal, 0)} <span className="text-xs font-normal">mm</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            {diff != null && Math.abs(diff) >= 0.005 ? (
+              <span className={`text-xs font-semibold ${diff < -0.15 ? 'text-warn' : 'text-muted'}`}>
+                Estimada {nf(Math.abs(diff) * 100, 0)}% {diff > 0 ? 'acima' : 'abaixo'} da normal até a mesma data
+              </span>
+            ) : null}
+          </section>
+        );
+      })}
+    </div>
   );
 }

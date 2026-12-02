@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
 import { capacityOf, nitrogenPlan, PROJECTION, projectScope, type ProjScope, type ProjSeries } from '../lib/calc/projection';
 import { HISTORY_YEARS } from '../lib/climate/openMeteo';
@@ -7,6 +8,8 @@ import { CONDITION_LABEL } from '../lib/farm/modules';
 import { monthLabel } from '../lib/farm/rain';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
+import { canShareFile, downloadFile, shareFile } from '../lib/report/deliver';
+import { projectionPdfBlob, reportFileName, type ProjectionReport } from '../lib/report/projectionPdf';
 import { useApp, useClimateModel, useFarmView, type FarmScreenData, useCanEdit } from '../state/AppContext';
 
 const monthKey = (m: { year: number; month: number }) => `${m.year}-${String(m.month + 1).padStart(2, '0')}`;
@@ -39,6 +42,8 @@ export function Projecao() {
   const [scope, setScope] = useState('farm');
   const [target, setTarget] = useState('');
   const [adding, setAdding] = useState(false);
+  const farmName = useApp((s) => s.data?.farm.name ?? 'Fazenda');
+  const [pdf, setPdf] = useState<{ busy: boolean; error: string | null; file: File | null }>({ busy: false, error: null, file: null });
 
   useEffect(() => {
     void loadClimate();
@@ -92,12 +97,104 @@ export function Projecao() {
   const totalKg = plan.reduce((s, r) => s + r.kgN, 0);
   const totalHa = plan.reduce((s, r) => s + r.kgNHa, 0);
 
+  const disclaimer = `Hipótese, ainda não validada com fazenda real. O M de cada módulo, a eficiência de pastejo de ${PROJECTION.efficiency * 100}%, a água do solo de ${CAD_MM} mm e o consumo de 2,5% do PV são pontos de partida. Use como referência para planejar, não como garantia.`;
+  const range = (s: ProjSeries, k: number) => ({ dry: valueAt(s, k, 0), normal: valueAt(s, k), wet: valueAt(s, k, 2) });
+  const report = (): ProjectionReport => ({
+    farmName,
+    scopeName: sc.name,
+    areaHa: sc.areaHa,
+    generatedAt: new Date(),
+    monthNow: shortMonth(now, year),
+    yearRange: `${shortMonth(now, year)} a ${shortMonth(sc.months.get(11)!, year)}`,
+    current: sc.current,
+    series: sc.series.map((s) => ({ label: s.label, color: SERIES_COLOR[s.key], now: valueAt(s, 0), yearAvg: yearAvg(s), worst: valueAt(s, worst) })),
+    worstMonth: shortMonth(sc.months.get(worst)!, year),
+    alert:
+      sc.current > 0 && excessUa > 0.5
+        ? `Mantida a lotação de hoje, o pasto não sustenta em ${shortMonth(sc.months.get(worst)!, year)}. Contando ${asIsText}, sobram ${nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.`
+        : null,
+    months: future.map((k) => {
+      const m = sc.months.get(k)!;
+      return { label: shortMonth(m, year), rain: m.rain, T: m.T, ppr: sc.ppr.get(k) ?? 0, fh: m.FH, values: sc.series.map((s) => range(s, k)) };
+    }),
+    chart: Array.from({ length: 24 }, (_, i) => i - 11).map((k) => ({
+      label: shortMonth(sc.months.get(k)!, year).slice(0, 3),
+      observed: k <= 0 ? sc.observed.get(k) ?? 0 : null,
+      values: sc.series.map((s) => range(s, k)),
+    })),
+    plan:
+      targetValue > 0
+        ? {
+            target: targetValue,
+            totalKg,
+            totalHa,
+            rows: plan.map((r) => {
+              const lack = Math.max(0, targetValue - r.capacity);
+              const notes = [
+                r.blocked && lack > 0.005 ? `déficit hídrico: N não responde · ${nf(r.deficitUa, 0)} UA por outra via` : '',
+                r.ceiling ? `meta acima do teto físico do pasto (M ${PROJECTION.mCeiling})` : '',
+              ].filter(Boolean);
+              return { label: shortMonth(r.month, year), capacity: r.capacity, lack, kgNHa: r.kgNHa, note: notes.join(' · ') };
+            }),
+          }
+        : null,
+    units: sc.units.map((u) => ({
+      name: u.name,
+      color: u.color,
+      line1: `${nf(u.areaHa, 1)} ha · Tb ${nf(u.tb, 1)} °C · ${
+        u.calibrationUsed
+          ? `M calibrado em uso: ${nf(u.m, 0)} kg MS/ha/dia`
+          : `sem adubação: M ${nf(u.curves.extensiva.m, 0)} · adubado: M ${nf(u.curves.adubada.m, 0)} · marcado como ${CONDITION_LABEL[u.condition].toLowerCase()}`
+      }`,
+      line2:
+        u.mCalibrated != null
+          ? `M calibrado no histórico: ${nf(u.mCalibrated, 0)} (${u.observedMonths} meses, erro médio ${u.error == null ? '-' : `${nf(u.error * 100, 0)}%`}). M de referência: ${nf(u.mRef, 0)}.`
+          : `Sem calibração: precisa de 6 meses de lotação registrada, tem ${u.observedMonths}.`,
+    })),
+    disclaimer,
+    notes: [
+      `P = M × PPR × FH + N × RN (kg MS/ha/dia); capacidade = P × ${PROJECTION.efficiency * 100}% ÷ 11,25 (450 kg × 2,5% do PV). Tótima ${PROJECTION.tOpt} °C · água do solo ${CAD_MM} mm · resposta ao N ${PROJECTION.rn} kg MS/kg · teto de M ${PROJECTION.mCeiling}. M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado, salvo o M editado no módulo.`,
+      `Clima pelo centroide da fazenda (ERA5 e previsão, Open-Meteo), com a chuva registrada no lugar da estimada nos dias com leitura. Cenários: ano seco, mediano e chuvoso dos últimos ${HISTORY_YEARS} anos.`,
+    ],
+    stale: stale ? `Sem sinal: clima da cópia guardada no aparelho em ${formatBr(cm.series.fetchedAt.slice(0, 10))}.` : null,
+  });
+
+  const exportPdf = async (share: boolean) => {
+    if (pdf.busy) return;
+    setPdf({ busy: true, error: null, file: null });
+    try {
+      const r = report();
+      const file = new File([await projectionPdfBlob(r)], reportFileName(r), { type: 'application/pdf' });
+      if (share && canShareFile(file)) await shareFile(file, `Projeção · ${r.scopeName}`);
+      else downloadFile(file);
+      setPdf({ busy: false, error: null, file });
+    } catch {
+      setPdf({ busy: false, error: 'Não deu para gerar o PDF. Tente de novo.', file: null });
+    }
+  };
+  const mobileShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
-      <div className="flex flex-col gap-1">
-        <h1 className="big m-0 text-[30px] desk:text-[34px]">Projeção</h1>
-        <p className="k m-0">Lotação de pasto sustentável, calculada com a chuva e a temperatura de cada mês: P = M × PPR × FH, convertida em UA/ha.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="big m-0 text-[30px] desk:text-[34px]">Projeção</h1>
+          <p className="k m-0 max-w-[70ch]">Lotação de pasto sustentável, calculada com a chuva e a temperatura de cada mês: P = M × PPR × FH, convertida em UA/ha.</p>
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Exportar relatório">
+          <button type="button" className="btn" disabled={pdf.busy} onClick={() => void exportPdf(false)}>
+            <Icon name="download" />
+            {pdf.busy ? 'Gerando…' : 'Baixar PDF'}
+          </button>
+          {mobileShare ? (
+            <button type="button" className="btn" disabled={pdf.busy} onClick={() => void exportPdf(true)}>
+              Compartilhar PDF
+            </button>
+          ) : null}
+        </div>
       </div>
+      {pdf.error ? <p className="err" role="alert">{pdf.error}</p> : null}
+      {pdf.file ? <p className="k m-0 text-xs" role="status">PDF de {sc.name} gerado: {pdf.file.name}{targetValue > 0 ? `, com a dose de N para ${nf(targetValue, 2)} UA/ha` : ''}.</p> : null}
 
       <p className="note border-warn/50 text-text" role="note">
         <b className="text-warn">Hipótese, ainda não validada com fazenda real.</b> O M de cada módulo, a eficiência de pastejo de {PROJECTION.efficiency * 100}%, a água do solo de {CAD_MM} mm e o consumo de 2,5% do PV são pontos de partida. Use como referência para planejar, não como garantia.

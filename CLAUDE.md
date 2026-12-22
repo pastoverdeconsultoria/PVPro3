@@ -112,7 +112,7 @@ eficiência de pastejo = 50%
 
 ## Produção, relatório e planilhas
 
-- **Produção** (`src/lib/calc/production.ts`): só ganho medido entre duas balanças, dividido por igual pelos dias e pelo piquete onde o lote estava. Lote sem duas pesagens fica fora, e a tela diz quais. @ com 50% de rendimento (`CARCASS_YIELD`).
+- **Produção** (`src/lib/calc/production.ts`): só ganho medido entre duas balanças, dividido por igual pelos dias e pelo piquete onde o lote estava. Lote sem duas pesagens fica fora, e a tela diz quais. @ com 50% de rendimento (`CARCASS_YIELD`), confirmado pelo Lucas em 22 dez 2026.
 - **Peso na saída** (`weightKg` em `animais_saida`): opcional, some na morte. Não muda o peso médio do lote; entra na venda em @ e no ganho.
 - **Relatório do mês** (`monthly.ts` calcula, `monthlyPdf.ts` desenha) e PDF da projeção usam as peças de `src/lib/report/pdfKit.ts` (faixa, logo, rodapé).
 - **Planilhas** (`csv.ts`): `;`, vírgula decimal, UTF-8 com marca, texto que começa com `= + - @` leva apóstrofo. O app não lê de volta: não é backup.
@@ -187,7 +187,7 @@ Tomadas pelo Claude, por delegação ou na implementação:
 - Global da fazenda usa só gado em piquete de pastejo. Lotação por módulo na Análise usa a composição de hoje. Ranking usa lotação de pasto quando houve suplemento. Com menos de 1 ano de registro, a "anual" é a do período registrado (a tela avisa).
 - Quantis 20/50/80% e 10 anos nos cenários de chuva; FH linear, ET0 FAO-56 e balanço diário (o Lucas tinha pedido o mensal; o diário não perde as pancadas).
 - Caderno: chuva em tabela própria com várias leituras por dia; link trocável; fuso America/Bahia; relato com mais de 120 dias recusado; máximo de 500 relatos novos por fazenda.
-- Meta de 30 dias de descanso, igual para todos os capins e épocas; rendimento de carcaça de 50%; GMD que desconta a mistura de animais (21 dez).
+- Meta de 30 dias de descanso, igual para todos os capins e épocas; GMD que desconta a mistura de animais (21 dez).
 - Grupo de importação de lotes deduzido de `created_at` (até 2 min entre lotes).
 - Incluídos sem pedido: aviso de pesagem com mais de 45 dias; limpeza do nome do piquete que traz a área; módulo criado com o grupo da mesma pasta ou letra; GPS no mapa e no caderno.
 

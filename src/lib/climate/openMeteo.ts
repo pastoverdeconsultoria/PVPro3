@@ -13,6 +13,12 @@ export interface ClimateSeries {
   tmax: (number | null)[];
   tmin: (number | null)[];
   rain: (number | null)[];
+  /**
+   * Evapotranspiração de referência FAO-56 (Penman-Monteith), mm/dia, calculada
+   * pelo Open-Meteo com radiação, vento e umidade do ponto. Ausente nas cópias
+   * guardadas antes de dez 2026: aí o balanço hídrico fica "sem dados".
+   */
+  et0?: (number | null)[];
   /** Primeiro dia que é previsão (depois de hoje). */
   forecastFrom: IsoDate;
   fetchedAt: string;
@@ -22,6 +28,8 @@ export interface DayWeather {
   tmax: number;
   tmin: number;
   rain: number;
+  /** ET0 FAO-56 do dia, mm; null quando não veio. */
+  et0: number | null;
 }
 
 export interface ClimateApi {
@@ -31,7 +39,7 @@ export interface ClimateApi {
 /** Anos de histórico buscados: base dos cenários de chuva e da "normal". */
 export const HISTORY_YEARS = 10;
 const TIMEOUT_MS = 20_000;
-const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum';
+const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration';
 
 /**
  * A grade do ERA5 tem ~25 km, então duas casas decimais (~1 km) bastam. Também
@@ -46,7 +54,7 @@ export function dayAt(series: ClimateSeries, date: IsoDate): DayWeather | null {
   const tmax = series.tmax[i];
   const tmin = series.tmin[i];
   if (tmax == null || tmin == null) return null;
-  return { tmax, tmin, rain: series.rain[i] ?? 0 };
+  return { tmax, tmin, rain: series.rain[i] ?? 0, et0: series.et0?.[i] ?? null };
 }
 
 export const seriesEnd = (series: ClimateSeries): IsoDate => addDays(series.start, series.tmax.length - 1);
@@ -56,6 +64,7 @@ interface Daily {
   temperature_2m_max: (number | null)[];
   temperature_2m_min: (number | null)[];
   precipitation_sum: (number | null)[];
+  et0_fao_evapotranspiration?: (number | null)[];
 }
 
 async function getDaily(url: string, fetchImpl: typeof fetch): Promise<Daily> {
@@ -84,6 +93,7 @@ export function mergeDaily(lat: number, lon: number, today: IsoDate, parts: Dail
     tmax: new Array<number | null>(n).fill(null),
     tmin: new Array<number | null>(n).fill(null),
     rain: new Array<number | null>(n).fill(null),
+    et0: new Array<number | null>(n).fill(null),
     forecastFrom: addDays(today, 1),
     fetchedAt,
   };
@@ -93,6 +103,8 @@ export function mergeDaily(lat: number, lon: number, today: IsoDate, parts: Dail
       if (p.temperature_2m_max[k] != null) series.tmax[i] = p.temperature_2m_max[k];
       if (p.temperature_2m_min[k] != null) series.tmin[i] = p.temperature_2m_min[k];
       if (p.precipitation_sum[k] != null) series.rain[i] = p.precipitation_sum[k];
+      const e = p.et0_fao_evapotranspiration?.[k];
+      if (e != null) series.et0![i] = e;
     });
   }
   return series;
@@ -117,17 +129,19 @@ export function createOpenMeteoApi(fetchImpl: typeof fetch = (...a) => fetch(...
   };
 }
 
-// "era5" no nome: a cópia antiga (IFS, antes de dez 2026) deixa de ser lida e o aparelho busca de novo.
-const CACHE_PREFIX = 'pvpro3:clima-era5:';
-const OLD_PREFIX = 'pvpro3:clima:';
-const cacheKey = (lat: number, lon: number) => `${CACHE_PREFIX}${roundCoord(lat)},${roundCoord(lon)}`;
+// A cada mudança do que se busca, a chave muda e o aparelho busca de novo:
+// 'clima:' era o IFS (antes de dez 2026), 'clima-era5:' não tinha ET0 FAO-56.
+const CACHE_PREFIX = 'pvpro3:clima-et0:';
+const IFS_PREFIX = 'pvpro3:clima:';
+const NO_ET0_PREFIX = 'pvpro3:clima-era5:';
+const cacheKey = (lat: number, lon: number, prefix = CACHE_PREFIX) => `${prefix}${roundCoord(lat)},${roundCoord(lon)}`;
 
-/** Apaga cópias do formato antigo, para não ocupar espaço do aparelho à toa. */
+/** Apaga cópias dos formatos antigos, para não ocupar espaço do aparelho à toa. */
 function dropOldCopies(): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith(OLD_PREFIX)) localStorage.removeItem(k);
+      if (k?.startsWith(IFS_PREFIX) || k?.startsWith(NO_ET0_PREFIX)) localStorage.removeItem(k);
     }
   } catch {
     /* sem acesso ao armazenamento: nada a limpar */
@@ -138,7 +152,9 @@ function dropOldCopies(): void {
 export const climateCache = {
   load(lat: number, lon: number): ClimateSeries | null {
     try {
-      const raw = localStorage.getItem(cacheKey(lat, lon));
+      // Sem a cópia nova, a do ERA5 sem ET0 ainda serve sem sinal: chuva e
+      // temperatura aparecem, o balanço hídrico fica "sem dados" até buscar de novo.
+      const raw = localStorage.getItem(cacheKey(lat, lon)) ?? localStorage.getItem(cacheKey(lat, lon, NO_ET0_PREFIX));
       return raw ? (JSON.parse(raw) as ClimateSeries) : null;
     } catch {
       return null;

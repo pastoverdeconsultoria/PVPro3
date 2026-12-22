@@ -79,7 +79,7 @@ Antes de dar por pronto: `npm test` e `npm run build` verdes, e tela conferida e
 - Pelo **centroide** da fazenda, Open-Meteo direto do navegador, coordenada arredondada em 2 casas. Arquivo com **`models=era5`** (sem ele vem o IFS, 45% acima da estação ANA de referência; ERA5 ~14%). Dez anos de ERA5 + 92 dias recentes + 7 de previsão, guardados 6 h no aparelho.
 - **Chuva registrada** (pluviômetro ou vaqueiro) tem prioridade sobre a estimada. Gráfico mostra as duas, marcando qual é qual. Várias leituras no mesmo dia somam.
 - Total do ano abaixo do quadro de chuva: ano civil e 12 meses, estimada, registrada e normal até a mesma data (`rainTotals`).
-- ETo por Hargreaves-Samani. Balanço hídrico diário com CAD 75 mm e **Kc 1,0 o ano todo** (`KC_PASTURE`).
+- **ETP = ET0 FAO-56 do Open-Meteo** (`et0_fao_evapotranspiration`, na mesma chamada da chuva). Balanço hídrico **diário** com CAD 75 mm, sem restrição até gastar metade da CAD (p = 0,5) e **Kc 1,0 o ano todo** (`KC_PASTURE`). Cópia de clima antiga, sem ET0, serve só para chuva e temperatura.
 
 ## Projeção de capacidade de suporte
 
@@ -88,7 +88,7 @@ Equação pedida pelo Lucas (Tonato, Barioni e Pedreira, Embrapa; N de Martha Jr
 ```
 P  = M × PPR × FH + N × RN        (kg MS/ha/dia)
 PPR = (T − Tb) / (Tótima − Tb), limitado em 1
-FH  = 1 se ETR/ETM ≥ 0,5; senão 2 × ETR/ETM
+FH  = ETR/ETP do mês, entre 0 e 1 (linear)
 Tótima = 30 °C   Tb = 15,5 °C (decumbens, humidícola) | 16,5 °C (demais)
 RN  = 26 kg MS por kg de N
 capacidade (UA/ha) = P × eficiência / 11,25     (11,25 = 450 kg × 2,5%)
@@ -99,11 +99,13 @@ eficiência de pastejo = 50%
 - **Nomes na tela: "Sem adubação" e "Adubado". Nunca "extensiva"**, em nenhuma tela. No banco e no código seguem `'extensiva'`/`'adubada'`.
 - **N registrado não soma em nenhuma curva** (M 105 já é adubado). Entra na conta da dose de N e no M calibrado. N aplicado tem efeito distribuído em 60 dias.
 - **M calibrado**: opção à parte, desligada por padrão; só com 6+ meses de lotação registrada; mede o **manejo**, não o pasto, e a tela diz isso. No M de referência não há memória.
-- Cenários de chuva pelo histórico real: por mês, ano do quantil 20% (seco), mediana (normal) e quantil 80% (chuvoso) dos últimos 10 anos. Com menos de 3 anos de histórico, sem projeção (a tela avisa).
+- **FH em degrau foi abandonado** ("1 se ETR/ETM ≥ 0,5" deixava quase o ano todo sem efeito da chuva e inflava a capacidade em ~35%). Não voltar.
+- Cenários: a partir da água no solo de hoje, cada um dos últimos 10 anos é repetido dia a dia nos 12 meses à frente. Normal = mediana do FH do mês, seco = quantil 20%, chuvoso = 80%; mesma temperatura nos três, então a faixa nunca se inverte. Mês sem dado de clima sai "sem dados" (NaN), nunca FH = 1. Janela de 12 meses (`HORIZON`).
+- Águas e seca: os seis meses seguidos de maior chuva normal no centroide (`wetSeason`), nunca pelo calendário.
 - **Dose de N**: `need = meta × 11,25 / eficiência`; déficit = need − P; `kg N/ha = déficit × dias / (RN × FH)`. Sem dose quando FH < 0,5 (a tela explica). Aviso de teto quando a meta passa de M 250.
 - Alerta no Painel quando a lotação atual passa 5% da capacidade do mês.
 - **Não há "seca = 50%" no cálculo** e o número não aparece na tela. A seca sai de PPR e FH.
-- PDF da projeção gerado no aparelho (jsPDF + autotable sob demanda, no precache): `src/lib/report/projectionPdf.ts`; `pdfText` troca −, →, ≥ (fonte WinAnsi).
+- PDF da projeção gerado no aparelho (jsPDF + autotable sob demanda, no precache): `src/lib/report/projectionPdf.ts`, na identidade da marca; `pdfText` troca −, →, ≥ (fonte WinAnsi).
 - **Não validado com fazenda real**: M calibrado, eficiência 50%, CAD 75 mm, consumo 2,5%. Não vender como validado.
 - O PV Pro tem outra implementação de Martha Jr. **Não é o mesmo modelo**; aqui vale esta.
 
@@ -164,7 +166,7 @@ Ainda não existe: reimportar KML ou redesenhar piquete, excluir fazenda (o banc
 1. Nada testado com fazenda real. Falta um cliente com 60 a 90 dias de movimentação e o KML dele. Exigir uma pesagem no início e uma no fim do período de teste (o caderno não tem pesagem, então o peso fica parado entre visitas).
 2. Consumo de 2,5% do PV igual para todas as categorias.
 3. Dose de N não considera temperatura nem tem teto ou custo.
-4. Cenários montados mês a mês: o "seco" fica mais seco que o pior ano real; "chuvoso" e "normal" quase empatam.
+4. ERA5 fica ~17% acima do pluviômetro de referência: a capacidade ainda pode estar alta. Correção pela ANA avaliada, não feita (ver histórico).
 5. Propostas da revisão da projeção, na ordem: capacidade em cabeças por mês (quantas tirar e até quando); testar nos anos reais; dose de N com custo; trocar M calibrado por "aproveitamento" (praticado ÷ projetado); guardar a projeção de cada mês para medir o erro; balanço de estoque forrageiro.
 6. O servidor não refaz as regras do histórico do lote (confia na conferência do app). O link do caderno é o segredo.
 
@@ -174,7 +176,7 @@ Tomadas pelo Claude, por delegação ou na implementação:
 - Período de pastejo do piquete, não do lote (16 nov).
 - Limiar de suplemento 0,3% (28% de capim a 1% do PV) em vez de "1% corta 40%" (16 nov).
 - Global da fazenda usa só gado em piquete de pastejo. Lotação por módulo na Análise usa a composição de hoje. Ranking usa lotação de pasto quando houve suplemento. Com menos de 1 ano de registro, a "anual" é a do período registrado (a tela avisa).
-- Quantis 20/50/80% e 10 anos nos cenários de chuva.
+- Quantis 20/50/80% e 10 anos nos cenários de chuva; FH linear, ET0 FAO-56 e balanço diário (o Lucas tinha pedido o mensal; o diário não perde as pancadas).
 - Caderno: chuva em tabela própria com várias leituras por dia; link trocável; fuso America/Bahia; relato com mais de 120 dias recusado; máximo de 500 relatos novos por fazenda.
 - Grupo de importação de lotes deduzido de `created_at` (até 2 min entre lotes).
 - Incluídos sem pedido: aviso de pesagem com mais de 45 dias; limpeza do nome do piquete que traz a área; módulo criado com o grupo da mesma pasta ou letra; GPS no mapa e no caderno.

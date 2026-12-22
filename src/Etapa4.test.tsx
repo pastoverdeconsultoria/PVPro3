@@ -56,7 +56,7 @@ beforeEach(async () => {
 });
 
 describe('projeção', () => {
-  it('mostra a capacidade do mês com o aviso de hipótese, treze meses à frente e os parâmetros', async () => {
+  it('mostra a capacidade do mês com o aviso de hipótese, doze meses (o atual e 11 à frente) e os parâmetros', async () => {
     const user = userEvent.setup();
     await withLot(90);
     const hero = await openProjection(user);
@@ -68,12 +68,18 @@ describe('projeção', () => {
     expect(cap).toBeLessThanOrEqual(Number(capacityOf(40).toFixed(2)));
     expect(hero.textContent).toMatch(/lotação de pasto hoje: 0,18 UA\/ha/);
 
-    expect(within(screen.getByRole('region', { name: 'Mês a mês' })).getAllByRole('listitem')).toHaveLength(13);
+    expect(within(screen.getByRole('region', { name: 'Mês a mês' })).getAllByRole('listitem')).toHaveLength(12);
     // As duas projeções lado a lado: adubado é 105 ÷ 40 vezes o sem adubo, no mesmo clima.
     const values = [...hero.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
     expect(hero.textContent).toMatch(/Sem adubação.*Adubado/);
     expect(values[1] / values[0]).toBeCloseTo(105 / 40, 1);
     expect(screen.getByRole('img', { name: /capacidade/ }).querySelectorAll('polyline[data-serie]')).toHaveLength(2);
+    // Com gado no piquete, a legenda traz a lotação ocorrida e a de hoje, e as duas estão desenhadas.
+    const chartCard = screen.getByRole('region', { name: 'Ocorrido e projetado' });
+    expect(chartCard.textContent).toContain('Lotação de pasto ocorrida');
+    expect(chartCard.textContent).toContain('Lotação de hoje');
+    expect(chartCard.querySelectorAll('rect[data-ocorrida]').length).toBeGreaterThan(0);
+    expect(chartCard.querySelector('line[data-hoje]')).not.toBeNull();
 
     // Média dos 12 meses à frente, nas duas projeções, ao lado do mês atual e do pior mês.
     const media = screen.getByRole('region', { name: 'Média do ano' });
@@ -81,6 +87,9 @@ describe('projeção', () => {
     expect(avgs).toHaveLength(2);
     expect(avgs[1]).toBeGreaterThan(avgs[0]);
     expect(avgs[0]).toBeLessThanOrEqual(Number(capacityOf(40).toFixed(2)));
+    // Médias das águas (seis meses mais chuvosos da normal) e da seca, além do ano.
+    expect(media.textContent).toMatch(/nov a abr.*mai a out/);
+    expect(media.textContent).toMatch(/águas \d,\d\d/);
 
     const params = screen.getByRole('region', { name: 'Parâmetros' });
     expect(params.textContent).toContain('Sem adubação: M 40 · Adubado: M 105');
@@ -95,6 +104,11 @@ describe('projeção', () => {
     const user = userEvent.setup();
     const hero = await openProjection(user);
     const before = hero.textContent;
+    // Sem gado nos piquetes: nada de lotação na legenda, e a tela diz por quê.
+    const chartCard = screen.getByRole('region', { name: 'Ocorrido e projetado' });
+    expect(chartCard.textContent).not.toContain('Lotação de pasto ocorrida');
+    expect(chartCard.textContent).not.toContain('Lotação de hoje');
+    expect(chartCard.textContent).toContain('registre a entrada dos lotes nos piquetes');
     const plan = screen.getByRole('region', { name: 'Meta de lotação e dose de N' });
     await user.type(within(plan).getByLabelText(/Meta de lotação de pasto/), '3');
     const doseBefore = plan.textContent;

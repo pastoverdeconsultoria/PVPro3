@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { projectFarm, type ProjModel } from '../lib/calc/projection';
 import type { ClimateSeries } from '../lib/climate/openMeteo';
-import { buildScenarios, monthSeries, type MonthClimate, type Scenarios } from '../lib/climate/water';
+import { buildScenarios, climateMonths, type MonthClimate, type Scenarios } from '../lib/climate/water';
 import { deriveFarm, type FarmView } from '../lib/farm/farmView';
 import { moduleViews, paddockModules, type ModuleView } from '../lib/farm/modules';
 import { todayLocal } from '../lib/lots/dates';
@@ -84,7 +84,7 @@ export function useClimateModel(): ClimateModel | null {
     const real = new Map<string, number>();
     for (const r of rain ?? []) real.set(r.date, (real.get(r.date) ?? 0) + r.mm);
     const scenarios = buildScenarios(series, today);
-    const months = ([0, 1, 2] as const).map((s) => monthSeries(series, scenarios, real, today, s));
+    const months = climateMonths(series, real, today);
     const model = projectFarm({ view: fv.view, modules: fv.modules, fertilizations: fertilizations ?? [], climate: months, useCalibrated });
     return { series, scenarios, months, model };
   }, [fv, series, rain, fertilizations, useCalibrated]);

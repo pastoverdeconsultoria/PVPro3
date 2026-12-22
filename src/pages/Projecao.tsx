@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
-import { capacityOf, nitrogenPlan, PROJECTION, projectScope, type ProjScope, type ProjSeries } from '../lib/calc/projection';
+import { averageOver, capacityOf, nitrogenPlan, PROJECTION, projectScope, wetSeason, type ProjScope, type ProjSeries } from '../lib/calc/projection';
 import { HISTORY_YEARS } from '../lib/climate/openMeteo';
-import { CAD_MM } from '../lib/climate/water';
+import { CAD_MM, HORIZON } from '../lib/climate/water';
 import { CONDITION_LABEL } from '../lib/farm/modules';
 import { monthLabel } from '../lib/farm/rain';
 import { nf, parseNum } from '../lib/format';
@@ -20,7 +20,12 @@ const shortMonth = (m: { year: number; month: number }, currentYear: number) =>
 /** Cores das curvas, com contraste de pelo menos 3:1 no cartão branco. */
 const SERIES_COLOR: Record<ProjSeries['key'], string> = { extensiva: '#D55181', adubada: '#3987E5', calibrado: '#3987E5' };
 
-const valueAt = (s: ProjSeries, k: number, scenario = 1) => s.capacity[scenario].get(k) ?? 0;
+const valueAt = (s: ProjSeries, k: number, scenario = 1) => s.capacity[scenario].get(k) ?? Number.NaN;
+/** Número com casas, ou '—' quando o mês não tem dado. */
+const fmt = (v: number, digits = 2) => (Number.isFinite(v) ? nf(v, digits) : '—');
+const MONTH_SHORT = Array.from({ length: 12 }, (_, m) => monthLabel(`2000-${String(m + 1).padStart(2, '0')}`).slice(0, 3));
+/** 'nov a abr' */
+const seasonLabel = (months: number[]) => `${MONTH_SHORT[months[0]]} a ${MONTH_SHORT[months[months.length - 1]]}`;
 
 function Swatch({ color }: { color: string }) {
   return <i aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />;
@@ -78,18 +83,31 @@ export function Projecao() {
   const now = sc.months.get(0)!;
   const year = now.year;
   const two = sc.series.length > 1;
-  const future = Array.from({ length: 13 }, (_, k) => k);
-  // O pior mês e o aviso usam o pasto como está marcado (ou o calibrado).
-  const worst = future.reduce((a, k) => ((sc.capacity[1].get(k) ?? 0) < (sc.capacity[1].get(a) ?? 0) ? k : a), 0);
-  const worstCap = sc.capacity[1].get(worst) ?? 0;
-  // Média dos próximos 12 meses (o atual e os 11 seguintes), ponderada pelos dias de cada mês.
-  const yearKs = future.slice(0, 12);
-  const yearDays = yearKs.reduce((t, k) => t + (sc.months.get(k)?.days ?? 0), 0);
-  const yearAvg = (s: ProjSeries) => (yearDays ? yearKs.reduce((t, k) => t + valueAt(s, k) * (sc.months.get(k)?.days ?? 0), 0) / yearDays : 0);
-  const excessUa = Math.max(0, (sc.current - worstCap) * sc.areaHa);
+  // Doze meses: o atual e os 11 seguintes.
+  const future = Array.from({ length: HORIZON + 1 }, (_, k) => k);
+  /** Gráfico: 11 meses passados, o atual e 11 à frente. */
+  const chartKs = Array.from({ length: 11 + HORIZON + 1 }, (_, i) => i - 11);
+  const capNow = (k: number) => sc.capacity[1].get(k) ?? Number.NaN;
+  // O pior mês e o aviso usam o pasto como está marcado (ou o calibrado). Mês sem dado não entra.
+  const worst = future.filter((k) => Number.isFinite(capNow(k))).reduce((a, k) => (a < 0 || capNow(k) < capNow(a) ? k : a), -1);
+  const worstCap = worst >= 0 ? capNow(worst) : Number.NaN;
+  const worstLabel = worst >= 0 ? shortMonth(sc.months.get(worst)!, year) : '—';
+  const daysOf = (k: number) => sc.months.get(k)?.days ?? 0;
+  // Médias ponderadas pelos dias de cada mês: o ano, as águas e a seca.
+  const avgOver = (s: ProjSeries, ks: number[]) => averageOver(ks.map((k) => ({ v: valueAt(s, k), days: daysOf(k) })));
+  const yearAvg = (s: ProjSeries) => avgOver(s, future);
+  const wet = wetSeason(scenarios.normalRain);
+  const dry = wet ? Array.from({ length: 6 }, (_, i) => (wet[5] + 1 + i) % 12) : null;
+  const seasonKs = (months: number[]) => future.filter((k) => months.includes(sc.months.get(k)!.month));
+  const seasons = wet && dry ? [
+    { label: `Águas (${seasonLabel(wet)})`, ks: seasonKs(wet) },
+    { label: `Seca (${seasonLabel(dry)})`, ks: seasonKs(dry) },
+  ] : [];
+  const excessUa = Number.isFinite(worstCap) ? Math.max(0, (sc.current - worstCap) * sc.areaHa) : 0;
   const asIs = new Set(sc.units.map((u) => u.condition));
   const asIsText = !two ? 'pelo M calibrado' : asIs.size > 1 ? 'com cada módulo na condição marcada' : asIs.has('adubada') ? 'como pasto adubado' : 'como pasto sem adubação';
-  const noScenario = scenarios.analog[1].every((y) => y == null);
+  const hasObserved = chartKs.some((k) => k <= 0 && (sc.observed.get(k) ?? 0) > 0);
+  const missing = future.filter((k) => Number.isNaN(sc.months.get(k)?.FH ?? Number.NaN));
   const anyCalibrated = model.units.some((u) => u.mCalibrated != null);
 
   const targetValue = target.trim() ? parseNum(target) : sc.current;
@@ -98,28 +116,40 @@ export function Projecao() {
   const totalHa = plan.reduce((s, r) => s + r.kgNHa, 0);
 
   const disclaimer = `Hipótese, ainda não validada com fazenda real. O M de cada módulo, a eficiência de pastejo de ${PROJECTION.efficiency * 100}%, a água do solo de ${CAD_MM} mm e o consumo de 2,5% do PV são pontos de partida. Use como referência para planejar, não como garantia.`;
-  const range = (s: ProjSeries, k: number) => ({ dry: valueAt(s, k, 0), normal: valueAt(s, k), wet: valueAt(s, k, 2) });
+  // A faixa é do seco ao chuvoso; min e max só por garantia (por construção já vêm em ordem).
+  const range = (s: ProjSeries, k: number) => {
+    const a = valueAt(s, k, 0);
+    const b = valueAt(s, k, 2);
+    return { dry: Math.min(a, b), normal: valueAt(s, k), wet: Math.max(a, b) };
+  };
   const report = (): ProjectionReport => ({
     farmName,
     scopeName: sc.name,
     areaHa: sc.areaHa,
     generatedAt: new Date(),
     monthNow: shortMonth(now, year),
-    yearRange: `${shortMonth(now, year)} a ${shortMonth(sc.months.get(11)!, year)}`,
+    yearRange: `${shortMonth(now, year)} a ${shortMonth(sc.months.get(HORIZON)!, year)}`,
     current: sc.current,
-    series: sc.series.map((s) => ({ label: s.label, color: SERIES_COLOR[s.key], now: valueAt(s, 0), yearAvg: yearAvg(s), worst: valueAt(s, worst) })),
-    worstMonth: shortMonth(sc.months.get(worst)!, year),
+    series: sc.series.map((s) => ({
+      label: s.label,
+      color: SERIES_COLOR[s.key],
+      now: valueAt(s, 0),
+      yearAvg: yearAvg(s),
+      worst: worst >= 0 ? valueAt(s, worst) : Number.NaN,
+      seasons: seasons.map((x) => ({ label: x.label, value: avgOver(s, x.ks) })),
+    })),
+    worstMonth: worstLabel,
     alert:
       sc.current > 0 && excessUa > 0.5
-        ? `Mantida a lotação de hoje, o pasto não sustenta em ${shortMonth(sc.months.get(worst)!, year)}. Contando ${asIsText}, sobram ${nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.`
+        ? `Mantida a lotação de hoje, o pasto não sustenta em ${worstLabel}. Contando ${asIsText}, sobram ${nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.`
         : null,
     months: future.map((k) => {
       const m = sc.months.get(k)!;
-      return { label: shortMonth(m, year), rain: m.rain, T: m.T, ppr: sc.ppr.get(k) ?? 0, fh: m.FH, values: sc.series.map((s) => range(s, k)) };
+      return { label: shortMonth(m, year), rain: m.rain, T: m.T, etp: m.etp, ppr: sc.ppr.get(k) ?? Number.NaN, fh: m.FH, values: sc.series.map((s) => range(s, k)) };
     }),
-    chart: Array.from({ length: 24 }, (_, i) => i - 11).map((k) => ({
+    chart: chartKs.map((k) => ({
       label: shortMonth(sc.months.get(k)!, year).slice(0, 3),
-      observed: k <= 0 ? sc.observed.get(k) ?? 0 : null,
+      observed: k <= 0 ? (sc.observed.get(k) ?? 0) : null,
       values: sc.series.map((s) => range(s, k)),
     })),
     plan:
@@ -129,8 +159,9 @@ export function Projecao() {
             totalKg,
             totalHa,
             rows: plan.map((r) => {
-              const lack = Math.max(0, targetValue - r.capacity);
+              const lack = r.noData ? 0 : Math.max(0, targetValue - r.capacity);
               const notes = [
+                r.noData ? 'sem dados de clima' : '',
                 r.blocked && lack > 0.005 ? `déficit hídrico: N não responde · ${nf(r.deficitUa, 0)} UA por outra via` : '',
                 r.ceiling ? `meta acima do teto físico do pasto (M ${PROJECTION.mCeiling})` : '',
               ].filter(Boolean);
@@ -152,9 +183,11 @@ export function Projecao() {
           : `Sem calibração: precisa de 6 meses de lotação registrada, tem ${u.observedMonths}.`,
     })),
     disclaimer,
+    hasObserved,
+    sources: `Fontes: chuva, temperatura e ET0 FAO-56 (Penman-Monteith) do ERA5 e da previsão pelo Open-Meteo, no centroide da fazenda (${nf(cm.series.lat, 2)}; ${nf(cm.series.lon, 2)}), com a chuva registrada no app no lugar da estimada. Modelo de produção de Tonato, Barioni e Pedreira (Embrapa); resposta ao N de Martha Jr.`,
     notes: [
       `P = M × PPR × FH + N × RN (kg MS/ha/dia); capacidade = P × ${PROJECTION.efficiency * 100}% ÷ 11,25 (450 kg × 2,5% do PV). Tótima ${PROJECTION.tOpt} °C · água do solo ${CAD_MM} mm · resposta ao N ${PROJECTION.rn} kg MS/kg · teto de M ${PROJECTION.mCeiling}. M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado, salvo o M editado no módulo.`,
-      `Clima pelo centroide da fazenda (ERA5 e previsão, Open-Meteo), com a chuva registrada no lugar da estimada nos dias com leitura. Cenários: ano seco, mediano e chuvoso dos últimos ${HISTORY_YEARS} anos.`,
+      `Fator hídrico (FH) = ETR/ETP do balanço hídrico diário do solo (água disponível de ${CAD_MM} mm; ETP = ET0 FAO-56). À frente, a partir da água no solo de hoje, cada um dos últimos ${HISTORY_YEARS} anos é repetido dia a dia: normal é a mediana, seco o quantil 20% e chuvoso o 80%, com a mesma temperatura nos três.${seasons.length ? ` ${seasons.map((x) => x.label).join(' e ')}: os seis meses de maior e de menor chuva normal no centroide.` : ''}`,
     ],
     stale: stale ? `Sem sinal: clima da cópia guardada no aparelho em ${formatBr(cm.series.fetchedAt.slice(0, 10))}.` : null,
   });
@@ -200,7 +233,11 @@ export function Projecao() {
         <b className="text-warn">Hipótese, ainda não validada com fazenda real.</b> O M de cada módulo, a eficiência de pastejo de {PROJECTION.efficiency * 100}%, a água do solo de {CAD_MM} mm e o consumo de 2,5% do PV são pontos de partida. Use como referência para planejar, não como garantia.
       </p>
       {stale ? <p className="note">Sem sinal: o clima é a cópia guardada neste aparelho em {formatBr(cm.series.fetchedAt.slice(0, 10))}.</p> : null}
-      {noScenario ? <p className="err">O histórico de clima veio curto demais para montar os cenários de chuva. Os meses à frente ficam sem projeção.</p> : null}
+      {missing.length ? (
+        <p className="err">
+          Faltou dado de clima (chuva, temperatura ou ET0) em {missing.length === 1 ? '1 mês' : `${missing.length} meses`}: {missing.map((k) => shortMonth(sc.months.get(k)!, year)).join(', ')}. Esses meses ficam sem projeção, em vez de supor que havia água. Com sinal, toque em Clima para buscar de novo.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Projetar o quê">
         <button type="button" className={`chip min-h-[44px] cursor-pointer ${sc.name === 'Fazenda' ? 'chip-on' : 'bg-transparent'}`} aria-pressed={sc.name === 'Fazenda'} onClick={() => setScope('farm')}>
@@ -223,7 +260,7 @@ export function Projecao() {
               <p key={s.key} className="m-0 flex flex-col" data-serie={s.key}>
                 <span className="text-sm font-semibold">{s.label}</span>
                 <span className="flex items-baseline gap-1.5">
-                  <span className={`big ${two ? 'text-[40px] desk:text-[52px]' : 'text-[48px] desk:text-[60px]'}`}>{nf(valueAt(s, 0), 2)}</span>
+                  <span className={`big ${two ? 'text-[40px] desk:text-[52px]' : 'text-[48px] desk:text-[60px]'}`}>{fmt(valueAt(s, 0))}</span>
                   <span className="font-display text-[15px] font-bold">UA/ha</span>
                 </span>
               </p>
@@ -247,7 +284,7 @@ export function Projecao() {
                     {s.label}
                   </span>
                   <span className={`big whitespace-nowrap text-[24px] ${over > 0.05 ? 'text-warn' : ''}`}>
-                    {sc.current <= 0 || cap <= 0 ? '—' : `${nf(Math.abs(over) * 100, 0)}% ${over >= 0 ? 'acima' : 'abaixo'}`}
+                    {sc.current <= 0 || !(cap > 0) ? '—' : `${nf(Math.abs(over) * 100, 0)}% ${over >= 0 ? 'acima' : 'abaixo'}`}
                   </span>
                 </p>
               );
@@ -268,10 +305,15 @@ export function Projecao() {
                     {s.label}
                   </span>
                   <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-                    <span className="big text-[24px]">{nf(avg, 2)}</span>
+                    <span className="big text-[24px]">{fmt(avg)}</span>
                     <span className="k text-xs">UA/ha</span>
                   </span>
-                  {sc.current > 0 ? (
+                  {seasons.map((x) => (
+                    <span key={x.label} className="k whitespace-nowrap text-xs">
+                      {x.label.split(' ')[0].toLowerCase()} {fmt(avgOver(s, x.ks))}
+                    </span>
+                  ))}
+                  {sc.current > 0 && Number.isFinite(avg) ? (
                     <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-brand'}`}>
                       {balance < 0 ? '−' : '+'}
                       {nf(Math.abs(balance), 2)} sobre hoje
@@ -282,12 +324,12 @@ export function Projecao() {
             })}
           </div>
           <span className="k text-xs">
-            {shortMonth(now, year)} a {shortMonth(sc.months.get(11)!, year)}, cenário normal
+            {shortMonth(now, year)} a {shortMonth(sc.months.get(HORIZON)!, year)}, cenário normal{seasons.length ? ` · ${seasons.map((x) => x.label.toLowerCase()).join(', ')}` : ''}
           </span>
         </section>
         <section aria-label="Pior mês" className="card flex flex-[1_1_100%] flex-col gap-1 desk:flex-[1_1_150px]">
           <span className="k">Pior mês</span>
-          <span className="big mt-auto pt-3 text-[28px]">{shortMonth(sc.months.get(worst)!, year)}</span>
+          <span className="big mt-auto pt-3 text-[28px]">{worstLabel}</span>
           <div className="flex flex-wrap gap-x-8 gap-y-2">
             {sc.series.map((s) => (
               <p key={s.key} className="m-0 flex flex-col">
@@ -295,7 +337,7 @@ export function Projecao() {
                   <Swatch color={SERIES_COLOR[s.key]} />
                   {s.label}
                 </span>
-                <span className="whitespace-nowrap font-display text-[16px] font-semibold">{nf(valueAt(s, worst), 2)} UA/ha</span>
+                <span className="whitespace-nowrap font-display text-[16px] font-semibold">{worst >= 0 ? fmt(valueAt(s, worst)) : '—'} UA/ha</span>
               </p>
             ))}
           </div>
@@ -304,21 +346,31 @@ export function Projecao() {
 
       {sc.current > 0 && excessUa > 0.5 ? (
         <p className="err" role="alert">
-          <b>Mantida a lotação de hoje, o pasto não sustenta em {shortMonth(sc.months.get(worst)!, year)}.</b> Contando {asIsText}, sobram {nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.
+          <b>Mantida a lotação de hoje, o pasto não sustenta em {worstLabel}.</b> Contando {asIsText}, sobram {nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.
         </p>
       ) : null}
 
       <section className="card flex flex-col gap-3" aria-label="Ocorrido e projetado">
         <h2 className="h2">Ocorrido e projetado</h2>
-        <Chart sc={sc} year={year} />
+        <Chart sc={sc} year={year} ks={chartKs} />
+        {/* Só entra na legenda o que está desenhado. */}
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted">
-          <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-brand" />Lotação de pasto ocorrida</li>
+          {hasObserved ? <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-brand" />Lotação de pasto ocorrida</li> : null}
           {sc.series.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5"><i aria-hidden="true" className="h-[3px] w-4" style={{ background: SERIES_COLOR[s.key] }} />{two ? s.label : `Capacidade (${s.label})`}</li>
           ))}
           <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-muted/30" />Faixa: seco a chuvoso</li>
-          <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 border-t-2 border-dashed border-warn" />Lotação de hoje</li>
+          {sc.current > 0 ? <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 border-t-2 border-dashed border-warn" />Lotação de hoje</li> : null}
         </ul>
+        {!hasObserved || !(sc.current > 0) ? (
+          <p className="k m-0 text-xs">
+            {!hasObserved && !(sc.current > 0)
+              ? 'Sem lotação ocorrida nem gado nos piquetes de pastejo: registre a entrada dos lotes nos piquetes (Rebanho ou Mapa) para comparar o que ocorreu com o que o pasto sustenta.'
+              : !hasObserved
+                ? 'Sem lotação ocorrida nos últimos 12 meses neste escopo.'
+                : 'Sem gado nos piquetes de pastejo deste escopo hoje.'}
+          </p>
+        ) : null}
       </section>
 
       <section className="card flex flex-col gap-3" aria-label="Mês a mês">
@@ -331,26 +383,34 @@ export function Projecao() {
                 <span className="flex min-w-0 flex-col">
                   <span className="font-display text-[16px] font-semibold">{shortMonth(m, year)}</span>
                   {/* Uma informação por linha: ao lado das duas colunas, a 360 px, juntas quebravam no meio. */}
-                  <span className="k whitespace-nowrap text-xs">
-                    {nf(m.rain, 0)} mm · {Number.isNaN(m.T) ? '—' : `${nf(m.T, 1)}°`}
-                  </span>
-                  <span className="k whitespace-nowrap text-xs">PPR {nf(sc.ppr.get(k) ?? 0, 2)}</span>
-                  <span className="k whitespace-nowrap text-xs">FH {nf(m.FH, 2)}</span>
+                  {Number.isNaN(m.FH) ? (
+                    <span className="whitespace-nowrap text-xs text-warn">sem dados</span>
+                  ) : (
+                    <>
+                      <span className="k whitespace-nowrap text-xs">
+                        {fmt(m.rain, 0)} mm · {Number.isNaN(m.T) ? '—' : `${nf(m.T, 1)}°`}
+                      </span>
+                      <span className="k whitespace-nowrap text-xs">ETP {fmt(m.etp, 0)} mm</span>
+                      <span className="k whitespace-nowrap text-xs">PPR {fmt(sc.ppr.get(k) ?? Number.NaN)}</span>
+                      <span className={`whitespace-nowrap text-xs ${m.FH < 0.5 ? 'font-semibold text-warn' : 'k'}`}>FH {fmt(m.FH)}</span>
+                    </>
+                  )}
                 </span>
                 <span className="flex shrink-0 gap-3">
                   {sc.series.map((s) => {
                     const cap = valueAt(s, k);
                     const balance = cap - sc.current;
+                    const band = range(s, k);
                     return (
                       <span key={s.key} className="flex min-w-[78px] flex-col items-end">
                         <span className="k flex items-center gap-1 text-[11px]">
                           <Swatch color={SERIES_COLOR[s.key]} />
                           {two ? s.label : 'capacidade'}
                         </span>
-                        <span className="big text-[19px]">{nf(cap, 2)}</span>
-                        {sc.current > 0 ? <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-brand'}`}>{balance < 0 ? '−' : '+'}{nf(Math.abs(balance), 2)}</span> : null}
+                        <span className="big text-[19px]">{fmt(cap)}</span>
+                        {sc.current > 0 && Number.isFinite(cap) ? <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-brand'}`}>{balance < 0 ? '−' : '+'}{nf(Math.abs(balance), 2)}</span> : null}
                         <span className="k text-[11px]" title="cenário seco a chuvoso">
-                          {nf(valueAt(s, k, 0), 2)} a {nf(valueAt(s, k, 2), 2)}
+                          {Number.isFinite(cap) ? `${fmt(band.dry)} a ${fmt(band.wet)}` : ''}
                         </span>
                       </span>
                     );
@@ -361,7 +421,7 @@ export function Projecao() {
           })}
         </ul>
         <p className="k m-0 text-xs">
-          Capacidade em UA/ha de pasto. Número grande: cenário normal; embaixo dele, o saldo sobre a lotação de pasto de hoje e a faixa do seco ao chuvoso. Chuva e temperatura: previsão nos próximos dias; depois, para cada mês, o ano seco (quantil 20%), o mediano e o chuvoso (80%) dos últimos {HISTORY_YEARS} anos no centroide.
+          Capacidade em UA/ha de pasto. Número grande: cenário normal; embaixo dele, o saldo sobre a lotação de pasto de hoje e a faixa do seco ao chuvoso. FH = ETR/ETP do balanço hídrico diário (ETP = ET0 FAO-56, água do solo {CAD_MM} mm); em laranja, abaixo de 0,5. À frente, partindo da água no solo de hoje, os últimos {HISTORY_YEARS} anos repetidos dia a dia: normal é a mediana, seco o quantil 20% e chuvoso o 80%; chuva do mês na mediana. A temperatura é a mesma nos três cenários, então a faixa só mostra o efeito da chuva.
         </p>
       </section>
 
@@ -376,14 +436,20 @@ export function Projecao() {
           <>
             <ul className="m-0 flex list-none flex-col p-0">
               {plan.map((r) => {
-                const lack = Math.max(0, targetValue - r.capacity);
+                const lack = r.noData ? 0 : Math.max(0, targetValue - r.capacity);
                 return (
                   <li key={r.k} className="flex items-start justify-between gap-3 border-t border-line py-2 first:border-t-0">
                     <span className="flex min-w-0 flex-col">
                       <span className="font-display text-[16px] font-semibold">{shortMonth(r.month, year)}</span>
                       <span className="k text-xs">
-                        sem adubação nova: {nf(r.capacity, 2)}
-                        {lack > 0.005 ? <span className="text-warn"> · falta {nf(lack, 2)}</span> : ' · cabe'}
+                        {r.noData ? (
+                          <span className="text-warn">sem dados de clima</span>
+                        ) : (
+                          <>
+                            sem adubação nova: {nf(r.capacity, 2)}
+                            {lack > 0.005 ? <span className="text-warn"> · falta {nf(lack, 2)}</span> : ' · cabe'}
+                          </>
+                        )}
                       </span>
                       {r.blocked && lack > 0.005 ? <span className="text-xs text-warn">déficit hídrico: N não responde · {nf(r.deficitUa, 0)} UA por outra via</span> : null}
                       {r.ceiling ? <span className="text-xs text-warn">meta acima do teto físico do pasto (M {PROJECTION.mCeiling})</span> : null}
@@ -411,7 +477,7 @@ export function Projecao() {
               </div>
             </dl>
             <p className="k m-0 text-xs">
-              Conta inversa: produção que a meta exige (meta × 11,25 kg MS ÷ {PROJECTION.efficiency * 100}% de eficiência) menos o que o pasto dá {two ? 'sem adubação (M da projeção sem adubação, mais o N já registrado)' : 'pelo M calibrado, com o N já registrado'}, dividida pela resposta ao N ({PROJECTION.rn} kg MS/kg N × FH). Com ETR/ETM abaixo de 0,5 a dose não é calculada.
+              Conta inversa: produção que a meta exige (meta × 11,25 kg MS ÷ {PROJECTION.efficiency * 100}% de eficiência) menos o que o pasto dá {two ? 'sem adubação (M da projeção sem adubação, mais o N já registrado)' : 'pelo M calibrado, com o N já registrado'}, dividida pela resposta ao N ({PROJECTION.rn} kg MS/kg N × FH). Com FH abaixo de 0,5 a dose não é calculada: sem água o adubo não responde.
             </p>
           </>
         )}
@@ -459,7 +525,7 @@ export function Projecao() {
           ))}
         </ul>
         <p className="k m-0 text-xs">
-          M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
+          M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · ETP = ET0 FAO-56 · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
         </p>
       </section>
 
@@ -469,8 +535,23 @@ export function Projecao() {
   );
 }
 
-/** Barras da lotação ocorrida (12 meses) e linha da capacidade (24 meses), com a faixa seco a chuvoso à frente. */
-function Chart({ sc, year }: { sc: ProjScope; year: number }) {
+/** Trechos seguidos de meses com dado: uma linha não atravessa um mês sem dado. */
+function runs(ks: number[], ok: (k: number) => boolean): number[][] {
+  const out: number[][] = [];
+  let cur: number[] = [];
+  for (const k of ks) {
+    if (ok(k)) cur.push(k);
+    else if (cur.length) {
+      out.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** Barras da lotação ocorrida (12 meses) e linha da capacidade (23 meses), com a faixa seco a chuvoso à frente. */
+function Chart({ sc, year, ks }: { sc: ProjScope; year: number; ks: number[] }) {
   // O desenho usa a largura real em pixels: com largura fixa de 480 encolhida
   // para o celular, os meses saíam com ~6 px de altura, ilegíveis.
   const box = useRef<HTMLDivElement>(null);
@@ -485,21 +566,22 @@ function Chart({ sc, year }: { sc: ProjScope; year: number }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const ks = Array.from({ length: 24 }, (_, i) => i - 11);
   const H = 180;
   const top = 10;
   const bottom = 22;
   const slot = W / ks.length;
-  const all = [sc.current, ...ks.flatMap((k) => [sc.observed.get(k) ?? 0, ...sc.series.flatMap((s) => [valueAt(s, k, 2), valueAt(s, k)])])];
+  const first = ks[0];
+  const all = [sc.current, ...ks.flatMap((k) => [sc.observed.get(k) ?? 0, ...sc.series.flatMap((s) => [valueAt(s, k, 2), valueAt(s, k)])])].filter(Number.isFinite);
   const max = Math.max(...all, 0.1) * 1.08;
   const y = (v: number) => top + (H - top - bottom) * (1 - v / max);
-  const x = (k: number) => (k + 11) * slot + slot / 2;
+  const x = (k: number) => (k - first) * slot + slot / 2;
   const point = (s: ProjSeries, k: number, scenario = 1) => `${x(k).toFixed(1)},${y(valueAt(s, k, scenario)).toFixed(1)}`;
+  const has = (s: ProjSeries) => (k: number) => Number.isFinite(valueAt(s, k)) && Number.isFinite(valueAt(s, k, 0)) && Number.isFinite(valueAt(s, k, 2));
   const ahead = ks.filter((k) => k >= 0);
-  const band = (s: ProjSeries) => [...ahead.map((k) => point(s, k, 2)), ...[...ahead].reverse().map((k) => point(s, k, 0))].join(' ');
+  const band = (s: ProjSeries, part: number[]) => [...part.map((k) => point(s, k, 2)), ...[...part].reverse().map((k) => point(s, k, 0))].join(' ');
   // Um rótulo a cada 2 meses quando cabe; no celular, a cada 3 (sempre marcando o mês atual).
   const every = slot * 2 >= 34 ? 2 : 3;
-  const summary = `Lotação de pasto ocorrida e capacidade projetada de ${sc.name}. Hoje ${nf(sc.current, 2)} UA/ha; capacidade do mês: ${sc.series.map((s) => `${s.label.toLowerCase()} ${nf(valueAt(s, 0), 2)}`).join(', ')}.`;
+  const summary = `Lotação de pasto ocorrida e capacidade projetada de ${sc.name}. Hoje ${nf(sc.current, 2)} UA/ha; capacidade do mês: ${sc.series.map((s) => `${s.label.toLowerCase()} ${fmt(valueAt(s, 0))}`).join(', ')}.`;
 
   return (
     <div ref={box} className="w-full">
@@ -507,18 +589,20 @@ function Chart({ sc, year }: { sc: ProjScope; year: number }) {
       {[0.25, 0.5, 0.75, 1].map((f) => (
         <line key={f} x1={0} x2={W} y1={y((max / 1.08) * f)} y2={y((max / 1.08) * f)} stroke="#E2DED2" strokeWidth={1} />
       ))}
-      {sc.series.map((s) => (
-        <polygon key={s.key} points={band(s)} fill={SERIES_COLOR[s.key]} opacity={0.22} />
-      ))}
+      {sc.series.flatMap((s) =>
+        runs(ahead, has(s)).map((part) => <polygon key={`${s.key}-${part[0]}`} points={band(s, part)} fill={SERIES_COLOR[s.key]} opacity={0.22} />),
+      )}
       {ks.filter((k) => k <= 0).map((k) => {
         const v = sc.observed.get(k) ?? 0;
-        return v > 0 ? <rect key={k} x={x(k) - slot * 0.32} width={slot * 0.64} y={y(v)} height={H - bottom - y(v)} rx={2} fill="#2F4538" opacity={k === 0 ? 0.6 : 1} /> : null;
+        return v > 0 ? <rect key={k} data-ocorrida={k} x={x(k) - slot * 0.32} width={slot * 0.64} y={y(v)} height={H - bottom - y(v)} rx={2} fill="#2F4538" opacity={k === 0 ? 0.6 : 1} /> : null;
       })}
       <line x1={x(0) + slot / 2} x2={x(0) + slot / 2} y1={top} y2={H - bottom} stroke="#5C6B61" strokeWidth={1} />
-      {sc.current > 0 ? <line x1={x(0)} x2={W} y1={y(sc.current)} y2={y(sc.current)} stroke="#B04A0E" strokeWidth={2} strokeDasharray="6 5" /> : null}
-      {sc.series.map((s) => (
-        <polyline key={s.key} data-serie={s.key} points={ks.map((k) => point(s, k)).join(' ')} fill="none" stroke={SERIES_COLOR[s.key]} strokeWidth={2.5} strokeLinejoin="round" />
-      ))}
+      {sc.current > 0 ? <line data-hoje="" x1={x(0)} x2={W} y1={y(sc.current)} y2={y(sc.current)} stroke="#B04A0E" strokeWidth={2} strokeDasharray="6 5" /> : null}
+      {sc.series.flatMap((s) =>
+        runs(ks, (k) => Number.isFinite(valueAt(s, k))).map((part) => (
+          <polyline key={`${s.key}-${part[0]}`} data-serie={s.key} points={part.map((k) => point(s, k)).join(' ')} fill="none" stroke={SERIES_COLOR[s.key]} strokeWidth={2.5} strokeLinejoin="round" />
+        )),
+      )}
       {ks.map((k) =>
         ((k % every) + every) % every === 0 ? (
           <text key={k} x={Math.min(x(k), W - 2)} y={H - 6} textAnchor={x(k) + 14 > W ? 'end' : 'middle'} fontSize={12} fill={k === 0 ? '#1F2E25' : '#5C6B61'} fontWeight={k === 0 ? 700 : 400}>

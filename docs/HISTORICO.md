@@ -218,3 +218,17 @@ O Lucas viu num grupo de pecuária um app com paleta muito parecida (escuro com 
 - Só aparência: nenhum cálculo, banco ou texto de regra mudou. O token `lime` virou `brand` e `ink` virou `onbrand`.
 - Junto: botões de zoom saíram de cima do mapa (cobriam piquete no celular) e a seta do aviso do Painel deixou de encolher.
 - O PDF da projeção ganhou as cores da marca; o layout completo dele está no branch `fix/fator-hidrico-real`, ainda não publicado.
+
+## Fator hídrico real (feito em 3 dez, publicado em 21 dez 2026)
+
+Pedido do Lucas a partir de uma fazenda no sul da Bahia: o pior mês saía julho e a média anual **subia** quando a normal de chuva caía de ~1.350 para ~975 mm. Confirmado com o clima real: o degrau "FH = 1 se ETR/ETM ≥ 0,5" deixava FH = 1 em 10 dos 12 meses, e quem mandava era a temperatura. Depois ele disse "quero o app o mais próximo possível da realidade, tome as melhores decisões". Decisões do Claude:
+
+- **ET0 FAO-56 do Open-Meteo** no lugar do Hargreaves (chave nova da cópia: `pvpro3:clima-et0:`).
+- **Balanço diário, não Thornthwaite-Mather mensal.** O Lucas pediu o mensal; os dois foram rodados: mensal dá FH de jun 0,65 e jul 0,66, diário 0,75 e 0,71. O mensal espalha a chuva pelo mês e perde as pancadas. O critério dele de FH ≥ 0,9 em jun e jul **não é atingível** com o ERA5 (julho: 52 mm de chuva contra 80 mm de ET0).
+- **FH linear = ETR/ETP.** A regra "sem dose de N com FH < 0,5" ficou.
+- **Janela de 12 meses**; antes eram 13 e o mês atual aparecia duas vezes.
+- **Águas e seca** pela chuva normal; médias do ano, das águas e da seca na tela e no PDF.
+
+Resultado naquela fazenda (sem adubação, M 40, Tb 16,5): média 0,79 UA/ha (era 1,08), pior mês agosto 0,41 (era julho 0,75). A seca sustenta ~37% das águas; a experiência do Lucas era ~50%. **Não validado**: CAD de 75 mm, Kc 1, FH linear e a chuva do ERA5 (~17% acima do pluviômetro da ANA em 2016–2025).
+
+Correção da chuva pela ANA (avaliada, não feita): o `ServiceANA.asmx` responde sem cadastro e aceita chamada do navegador, então dá para buscar do aparelho, sem servidor e sem tabela nova. A série às vezes estoura o tempo do servidor da ANA e responde na segunda tentativa.

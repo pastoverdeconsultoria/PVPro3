@@ -1031,7 +1031,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (get().climateState === 'loading') return;
         const day = today();
         const cached = climateCache.load(c.lat, c.lon);
-        const fresh = !!cached && cached.forecastFrom === addDays(day, 1) && now().getTime() - Date.parse(cached.fetchedAt) < CLIMATE_MAX_AGE_MS;
+        // Cópia sem ET0 (anterior a dez 2026) nunca está em dia: busca de novo quando houver sinal.
+        const fresh = !!cached?.et0 && cached.forecastFrom === addDays(day, 1) && now().getTime() - Date.parse(cached.fetchedAt) < CLIMATE_MAX_AGE_MS;
         if (cached && fresh && !force) {
           set({ climate: cached, climateState: 'ready', climateError: null, climateStale: false });
           return;

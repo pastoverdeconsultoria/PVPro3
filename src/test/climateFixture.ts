@@ -17,6 +17,7 @@ export function syntheticClimate(today: IsoDate, lat = -14.86, lon = -40.84): Cl
   const tmax: number[] = [];
   const tmin: number[] = [];
   const rain: number[] = [];
+  const et0: number[] = [];
   for (let i = 0; i < n; i++) {
     const date = addDays(start, i);
     const year = Number(date.slice(0, 4));
@@ -25,10 +26,12 @@ export function syntheticClimate(today: IsoDate, lat = -14.86, lon = -40.84): Cl
     const cool = month >= 4 && month <= 7;
     tmax.push(cool ? 26 : 31);
     tmin.push(cool ? 15 : 20);
+    // ET0 FAO-56 inventada: menor no inverno, como no sudoeste da Bahia.
+    et0.push(cool ? 3 : 4.5);
     const factor = 0.6 + 0.1 * (year % 9);
     rain.push(day % 3 === 1 ? Math.round(((BASE_RAIN[month] * factor) / 10) * 10) / 10 : 0);
   }
-  return { lat, lon, start, tmax, tmin, rain, forecastFrom: addDays(today, 1), fetchedAt: `${today}T12:00:00.000Z` };
+  return { lat, lon, start, tmax, tmin, rain, et0, forecastFrom: addDays(today, 1), fetchedAt: `${today}T12:00:00.000Z` };
 }
 
 /** Fonte de clima de mentira: devolve o clima inventado e conta as chamadas. */

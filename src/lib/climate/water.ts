@@ -1,41 +1,44 @@
 import { addDays, diffDays, type IsoDate } from '../lots/dates';
-import { dayAt, seriesEnd, type ClimateSeries, type DayWeather } from './openMeteo';
+import { dayAt, HISTORY_YEARS, seriesEnd, type ClimateSeries, type DayWeather } from './openMeteo';
 
-// Evapotranspiração, cenários de chuva e balanço hídrico mensal. Portado do
-// simulador (`eto`, `kcM`, `climSeries`), trocando o clima sintético por dado real.
+// Balanço hídrico e cenários de chuva. Revisto em 3 dez 2026, a pedido do Lucas
+// ("o mais próximo possível da realidade"):
+//
+// - ETP = ET0 FAO-56 (Penman-Monteith) do Open-Meteo, no mesmo ponto da chuva.
+//   Substitui o Hargreaves-Samani, que só usa temperatura.
+// - Balanço DIÁRIO do solo, com o corte de evapotranspiração da FAO-56 (a planta
+//   tira água sem restrição até gastar metade da CAD). Testado contra o mensal de
+//   Thornthwaite-Mather pedido: com o clima real de Gongogi o diário dá FH de
+//   julho 0,71 e o mensal 0,65; o mensal espalha a chuva pelo mês e perde as
+//   pancadas que de fato molham o solo.
+// - FH = ETR/ETP, entre 0 e 1. Acabou o degrau "1 se ETR/ETM ≥ 0,5", que deixava
+//   a chuva quase sem efeito: a média anual SUBIA quando a normal de chuva caía.
+// - Sem fallback: faltou ET0, temperatura ou chuva num dia, o mês sai "sem dados"
+//   (FH NaN). Antes um mês sem dado virava FH 1.
+// - Futuro por conjunto de anos reais: a partir da água no solo de hoje, cada um
+//   dos últimos dez anos é repetido dia a dia. O cenário normal é a mediana do FH
+//   de cada mês nesse conjunto, o seco o quantil 20% e o chuvoso o 80%. A
+//   temperatura é a média do conjunto nos três: só a água muda entre eles, então
+//   a faixa sempre contém o valor central e nunca se inverte.
 
 /** Água disponível do solo, em mm. Não validado para os solos das fazendas. */
 export const CAD_MM = 75;
 
-/** Dia do ano, 1 a 366. */
-function dayOfYear(date: IsoDate): number {
-  return diffDays(`${date.slice(0, 4)}-01-01`, date) + 1;
-}
+/** Fração da CAD que o pasto gasta sem restrição (p da FAO-56). */
+export const P_DEPLETION = 0.5;
 
 /**
- * Evapotranspiração de referência por Hargreaves-Samani, em mm/dia. Só precisa
- * de latitude e das temperaturas máxima e mínima do dia.
- */
-export function etoHargreaves(latDeg: number, date: IsoDate, tmin: number, tmax: number): number {
-  const J = dayOfYear(date);
-  const phi = (latDeg * Math.PI) / 180;
-  const dr = 1 + 0.033 * Math.cos((2 * Math.PI * J) / 365);
-  const de = 0.409 * Math.sin((2 * Math.PI * J) / 365 - 1.39);
-  const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi) * Math.tan(de))));
-  // Radiação no topo da atmosfera, em MJ/m²/dia; × 0,408 vira mm/dia.
-  const Ra = ((24 * 60) / Math.PI) * 0.082 * dr * (ws * Math.sin(phi) * Math.sin(de) + Math.cos(phi) * Math.cos(de) * Math.sin(ws));
-  return Math.max(0, 0.0023 * ((tmin + tmax) / 2 + 17.8) * Math.sqrt(Math.max(0, tmax - tmin)) * Ra * 0.408);
-}
-
-/**
- * Kc do pasto, igual o ano todo. O simulador usava 0,6 no inverno e 1,2 no
- * verão, o que reduzia a demanda justamente na seca e escondia a falta de água:
- * com clima real, a seca aparecia sustentando 85% das águas. Em 28 nov 2026 o
- * Lucas informou que sustenta cerca de 50%. Com Kc 1,0 e sem a memória do
- * crescimento, a conta dá 56% em Itapetinga (2017 a 2025). Muda de lugar para
- * lugar, conforme a chuva.
+ * Kc do pasto, igual o ano todo: ETP = ET0. O simulador usava 0,6 no inverno e
+ * 1,2 no verão, o que reduzia a demanda justamente na seca e escondia a falta de
+ * água.
  */
 export const KC_PASTURE = 1;
+
+/** Meses projetados à frente do atual: o atual e mais 11 = 12 meses. */
+export const HORIZON = 11;
+
+/** Meses de passado calculados (servem também para a memória do M calibrado). */
+export const PAST_MONTHS = 24;
 
 export type Scenario = 0 | 1 | 2;
 export const SCENARIOS: { label: string; quantile: number }[] = [
@@ -44,18 +47,11 @@ export const SCENARIOS: { label: string; quantile: number }[] = [
   { label: 'Chuvoso', quantile: 0.8 },
 ];
 
-/**
- * Cenários de chuva tirados do histórico real. Para cada mês do ano, os anos do
- * histórico são ordenados pela chuva daquele mês; o cenário seco usa o ano do
- * quantil 20%, o normal o da mediana e o chuvoso o do quantil 80%. O futuro é
- * projetado repetindo os dias reais desse ano, com a chuva em pancadas como ela
- * cai de verdade, e não espalhada por igual. Substitui os multiplicadores de
- * 75% e 125% do simulador.
- *
- * `analog[cenário][mês]` é o ano escolhido, ou null se não há histórico bastante.
- */
+/** Mínimo de anos do histórico para um mês à frente ser projetado. */
+export const MIN_MEMBERS = 3;
+
+/** A normal de chuva de cada mês do ano, para o quadro do Clima. */
 export interface Scenarios {
-  analog: (number | null)[][];
   /** Chuva média de cada mês do ano no histórico ("normal"), em mm. */
   normalRain: (number | null)[];
   /** Quantos anos completos entraram em cada mês. */
@@ -68,11 +64,10 @@ const nextMonth = (y: number, m: number): IsoDate => (m === 11 ? monthStart(y + 
 export function buildScenarios(series: ClimateSeries, today: IsoDate): Scenarios {
   const firstYear = Number(series.start.slice(0, 4));
   const lastYear = Number(today.slice(0, 4));
-  const analog: (number | null)[][] = [[], [], []];
   const normalRain: (number | null)[] = [];
   const years: number[] = [];
   for (let m = 0; m < 12; m++) {
-    const totals: { year: number; rain: number }[] = [];
+    const totals: number[] = [];
     for (let y = firstYear; y <= lastYear; y++) {
       const a = monthStart(y, m);
       const b = nextMonth(y, m);
@@ -88,32 +83,12 @@ export function buildScenarios(series: ClimateSeries, today: IsoDate): Scenarios
         }
         rain += w.rain;
       }
-      if (complete) totals.push({ year: y, rain });
+      if (complete) totals.push(rain);
     }
-    totals.sort((p, q) => p.rain - q.rain || p.year - q.year);
     years.push(totals.length);
-    normalRain.push(totals.length ? totals.reduce((s, t) => s + t.rain, 0) / totals.length : null);
-    for (let s = 0; s < 3; s++) {
-      analog[s].push(totals.length >= 3 ? totals[Math.round(SCENARIOS[s].quantile * (totals.length - 1))].year : null);
-    }
+    normalRain.push(totals.length ? totals.reduce((s, t) => s + t, 0) / totals.length : null);
   }
-  return { analog, normalRain, years };
-}
-
-/**
- * Tempo de um dia: o observado (ou a previsão dos próximos dias) quando existe;
- * depois disso, o mesmo dia do ano análogo do cenário.
- */
-export function weatherOn(series: ClimateSeries, scenarios: Scenarios, date: IsoDate, scenario: Scenario): DayWeather | null {
-  if (date <= seriesEnd(series)) {
-    const w = dayAt(series, date);
-    if (w) return w;
-  }
-  const year = scenarios.analog[scenario][Number(date.slice(5, 7)) - 1];
-  if (year == null) return null;
-  const md = date.slice(5);
-  // 29 de fevereiro num ano análogo que não é bissexto: usa o dia 28.
-  return dayAt(series, `${year}-${md}`) ?? (md === '02-29' ? dayAt(series, `${year}-02-28`) : null);
+  return { normalRain, years };
 }
 
 /** Um mês do balanço hídrico. `k` é a distância em meses do mês corrente (0 = este mês). */
@@ -126,15 +101,19 @@ export interface MonthClimate {
   month: number;
   year: number;
   days: number;
-  /** Chuva do mês em mm. No passado, a real registrada entra no lugar da estimada, dia a dia. */
+  /** Chuva do mês em mm. No passado, a registrada entra no lugar da estimada, dia a dia; à frente, o quantil do cenário. */
   rain: number;
-  /** Temperatura média do mês. */
+  /** Temperatura média do mês; NaN sem dado. */
   T: number;
-  /** ETR/ETM do mês. */
-  ratio: number;
-  /** Fator hídrico: 1 se ETR/ETM ≥ 0,5; senão 2 × ETR/ETM. */
+  /** ETP do mês (ET0 FAO-56 × Kc), mm. */
+  etp: number;
+  /** Evapotranspiração real do mês, mm. */
+  etr: number;
+  /** Fator hídrico: ETR/ETP, entre 0 e 1. NaN quando faltou dado: o mês não é calculado. */
   FH: number;
-  /** Faltou dado de clima em algum dia do mês. */
+  /** Anos do histórico que entraram no mês (0 nos meses já fechados). */
+  members: number;
+  /** Faltou dado de clima: o mês fica sem projeção. */
   incomplete: boolean;
 }
 
@@ -145,53 +124,145 @@ export function monthOffset(today: IsoDate, k: number): { a: IsoDate; b: IsoDate
   return { a: monthStart(year, month), b: nextMonth(year, month), month, year };
 }
 
-export const fhOf = (ratio: number) => (ratio >= 0.5 ? 1 : 2 * ratio);
+/** Em que mês (k) cai a data, contado do mês de hoje. */
+const monthIndex = (today: IsoDate, date: IsoDate) =>
+  (Number(date.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + (Number(date.slice(5, 7)) - Number(today.slice(5, 7)));
+
+/** Um dia de balanço: a chuva entra, o pasto tira o que pode. */
+export function soilDay(soil: number, rain: number, etp: number, cad = CAD_MM): { soil: number; etr: number } {
+  const available = soil + rain;
+  const etr = Math.min(available, etp * Math.min(1, available / ((1 - P_DEPLETION) * cad)));
+  return { soil: Math.min(cad, available - etr), etr };
+}
+
+interface Acc {
+  rain: number;
+  etp: number;
+  etr: number;
+  temp: number;
+  days: number;
+  missing: number;
+}
+const emptyAcc = (): Acc => ({ rain: 0, etp: 0, etr: 0, temp: 0, days: 0, missing: 0 });
+const addAcc = (a: Acc, b: Acc): Acc => ({ rain: a.rain + b.rain, etp: a.etp + b.etp, etr: a.etr + b.etr, temp: a.temp + b.temp, days: a.days + b.days, missing: a.missing + b.missing });
+
+/** O mesmo dia `years` anos antes; 29 de fevereiro sem par cai no dia 28. */
+function sameDayBefore(series: ClimateSeries, date: IsoDate, years: number): DayWeather | null {
+  const d = `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
+  return dayAt(series, d) ?? (date.endsWith('-02-29') ? dayAt(series, d.replace('-02-29', '-02-28')) : null);
+}
+
+function quantile(sorted: number[], q: number): number {
+  return sorted[Math.round(q * (sorted.length - 1))];
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /**
- * Balanço hídrico diário, resumido por mês, de 24 meses atrás a 12 à frente.
- * O solo começa com metade da CAD e os dois anos de passado servem para o
- * armazenamento chegar ao presente num valor coerente. `realRain` é a chuva
- * registrada no app, por dia; onde existe, substitui a estimada daquele dia.
+ * Balanço hídrico diário resumido por mês, de 24 meses atrás a 11 à frente, nos
+ * três cenários [seco, normal, chuvoso]. O solo começa no primeiro dia da série
+ * (dez anos atrás) com metade da CAD e chega a hoje no valor que o clima real
+ * deixou. `realRain` é a chuva registrada no app, por dia; onde existe, substitui
+ * a estimada daquele dia (só até hoje).
  */
-export function monthSeries(
-  series: ClimateSeries,
-  scenarios: Scenarios,
-  realRain: ReadonlyMap<IsoDate, number>,
-  today: IsoDate,
-  scenario: Scenario,
-  cad = CAD_MM,
-): Map<number, MonthClimate> {
-  const out = new Map<number, MonthClimate>();
+export function climateMonths(series: ClimateSeries, realRain: ReadonlyMap<IsoDate, number>, today: IsoDate, cad = CAD_MM): Map<number, MonthClimate>[] {
+  const first = monthOffset(today, -PAST_MONTHS).a;
+  const end = monthOffset(today, HORIZON).b; // exclusivo
+  const known = seriesEnd(series); // último dia com dado (inclui a previsão)
+
+  // Passado e previsão: um caminho só, igual nos três cenários.
+  const past = new Map<number, Acc>();
   let soil = cad / 2;
-  for (let k = -24; k <= 12; k++) {
-    const r = monthOffset(today, k);
-    let etr = 0;
-    let etm = 0;
-    let temp = 0;
-    let rain = 0;
-    let counted = 0;
-    let incomplete = false;
-    for (let d = r.a; d < r.b; d = addDays(d, 1)) {
-      // Passado e previsão não dependem do cenário; só o que vem depois da previsão.
-      const w = weatherOn(series, scenarios, d, scenario);
-      if (!w) {
-        incomplete = true;
-        continue;
-      }
-      const real = d <= today ? realRain.get(d) : undefined;
-      const mm = real ?? w.rain;
-      const em = etoHargreaves(series.lat, d, w.tmin, w.tmax) * KC_PASTURE;
-      const available = soil + mm;
-      const er = Math.min(available, em * Math.min(1, available / (0.5 * cad)));
-      soil = Math.min(cad, available - er);
-      etr += er;
-      etm += em;
-      temp += (w.tmin + w.tmax) / 2;
-      rain += mm;
-      counted += 1;
+  for (let d = series.start; d <= known && d < end; d = addDays(d, 1)) {
+    const w = dayAt(series, d);
+    const k = monthIndex(today, d);
+    const acc = d >= first ? (past.get(k) ?? past.set(k, emptyAcc()).get(k)!) : null;
+    if (!w || w.et0 == null) {
+      if (acc) acc.missing += 1;
+      continue;
     }
-    const ratio = etm ? etr / etm : 1;
-    out.set(k, { k, ...r, days: diffDays(r.a, r.b), rain, T: counted ? temp / counted : Number.NaN, ratio, FH: fhOf(ratio), incomplete: incomplete || !counted });
+    const mm = (d <= today ? realRain.get(d) : undefined) ?? w.rain;
+    const etp = w.et0 * KC_PASTURE;
+    const step = soilDay(soil, mm, etp, cad);
+    soil = step.soil;
+    if (acc) {
+      acc.rain += mm;
+      acc.etp += etp;
+      acc.etr += step.etr;
+      acc.temp += (w.tmin + w.tmax) / 2;
+      acc.days += 1;
+    }
   }
-  return out;
+
+  // Daqui em diante: cada ano do histórico, a partir da água no solo de hoje.
+  const futureFrom = addDays(known, 1) > first ? addDays(known, 1) : first;
+  const members: Map<number, Acc>[] = [];
+  if (futureFrom < end) {
+    for (let y = 1; y <= HISTORY_YEARS; y++) {
+      const out = new Map<number, Acc>();
+      let s = soil;
+      for (let d = futureFrom; d < end; d = addDays(d, 1)) {
+        const k = monthIndex(today, d);
+        const acc = out.get(k) ?? out.set(k, emptyAcc()).get(k)!;
+        const w = sameDayBefore(series, d, y);
+        if (!w || w.et0 == null) {
+          acc.missing += 1;
+          continue;
+        }
+        const etp = w.et0 * KC_PASTURE;
+        const step = soilDay(s, w.rain, etp, cad);
+        s = step.soil;
+        acc.rain += w.rain;
+        acc.etp += etp;
+        acc.etr += step.etr;
+        acc.temp += (w.tmin + w.tmax) / 2;
+        acc.days += 1;
+      }
+      members.push(out);
+    }
+  }
+
+  const result: Map<number, MonthClimate>[] = [new Map(), new Map(), new Map()];
+  for (let k = -PAST_MONTHS; k <= HORIZON; k++) {
+    const r = monthOffset(today, k);
+    const days = diffDays(r.a, r.b);
+    const base = { k, ...r, days };
+    const p = past.get(k) ?? emptyAcc();
+    const futureDays = r.b > futureFrom ? diffDays(r.a > futureFrom ? r.a : futureFrom, r.b) : 0;
+
+    if (!futureDays) {
+      const ok = p.missing === 0 && p.days === days && p.etp > 0;
+      const m: MonthClimate = {
+        ...base,
+        rain: p.rain,
+        T: p.days ? p.temp / p.days : Number.NaN,
+        etp: p.etp,
+        etr: p.etr,
+        FH: ok ? clamp01(p.etr / p.etp) : Number.NaN,
+        members: 0,
+        incomplete: !ok,
+      };
+      for (const out of result) out.set(k, m);
+      continue;
+    }
+
+    // Mês com dias à frente: soma o pedaço conhecido a cada ano do histórico.
+    const valid = members
+      .map((mem) => addAcc(p, mem.get(k) ?? emptyAcc()))
+      .filter((a) => a.missing === 0 && a.days === days && a.etp > 0);
+    if (valid.length < MIN_MEMBERS) {
+      const m: MonthClimate = { ...base, rain: Number.NaN, T: Number.NaN, etp: Number.NaN, etr: Number.NaN, FH: Number.NaN, members: valid.length, incomplete: true };
+      for (const out of result) out.set(k, m);
+      continue;
+    }
+    const fhs = valid.map((a) => clamp01(a.etr / a.etp)).sort((x, y) => x - y);
+    const rains = valid.map((a) => a.rain).sort((x, y) => x - y);
+    const T = valid.reduce((s, a) => s + a.temp / a.days, 0) / valid.length;
+    const etp = valid.reduce((s, a) => s + a.etp, 0) / valid.length;
+    SCENARIOS.forEach(({ quantile: q }, s) => {
+      const FH = quantile(fhs, q);
+      result[s].set(k, { ...base, rain: quantile(rains, q), T, etp, etr: FH * etp, FH, members: valid.length, incomplete: false });
+    });
+  }
+  return result;
 }

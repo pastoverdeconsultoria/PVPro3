@@ -1,5 +1,5 @@
 import type { Fertilization, ModuleCondition } from '../../data/types';
-import { monthOffset, type MonthClimate } from '../climate/water';
+import { HORIZON, monthOffset, PAST_MONTHS, type MonthClimate } from '../climate/water';
 import type { FarmView, PaddockView } from '../farm/farmView';
 import { M_REF, type ModuleView } from '../farm/modules';
 import { addDays, diffDays, type IsoDate } from '../lots/dates';
@@ -11,7 +11,8 @@ import { clipToWindow } from './occupancy';
 //
 //   P   = M × PPR × FH + N × RN              (kg MS/ha/dia)
 //   PPR = (T − Tb) / (Tótima − Tb), no máximo 1
-//   FH  = 1 se ETR/ETM ≥ 0,5; senão 2 × ETR/ETM
+//   FH  = ETR/ETP do balanço hídrico diário, entre 0 e 1 (desde 3 dez 2026;
+//         antes era 1 com ETR/ETM ≥ 0,5, o que tirava o efeito da chuva)
 //   capacidade (UA/ha) = P × eficiência ÷ 11,25
 //
 // Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubação (M 40) e
@@ -113,9 +114,15 @@ const MEMORY_WEIGHTS = [1, 0.8, 0.65, 0.5, 0.4, 0.3, 0.25, 0.2];
 /** Média com memória: cada mês pesa `w` e o acumulado anterior pesa o resto. */
 export function smoothGrowth(raw: ByMonth, w: number): ByMonth {
   const out: ByMonth = new Map();
-  let g = raw.get(-24) ?? 0;
-  for (let k = -24; k <= 12; k++) {
-    g = w * (raw.get(k) ?? 0) + (1 - w) * g;
+  let g = Number.NaN;
+  for (let k = -PAST_MONTHS; k <= HORIZON; k++) {
+    const v = raw.get(k) ?? Number.NaN;
+    // Mês sem dado sai sem dado e não contamina a memória dos seguintes.
+    if (Number.isNaN(v)) {
+      out.set(k, Number.NaN);
+      continue;
+    }
+    g = Number.isNaN(g) ? v : w * v + (1 - w) * g;
     out.set(k, g);
   }
   return out;
@@ -132,12 +139,15 @@ export function smoothGrowth(raw: ByMonth, w: number): ByMonth {
  */
 export function calibrateM(rawGrowth: ByMonth, nitrogen: ByMonth, observed: ByMonth, months: number[]): { m: number; w: number; sse: number } | null {
   if (months.length < 6) return null;
+  if (months.some((k) => Number.isNaN(rawGrowth.get(k) ?? Number.NaN))) months = months.filter((k) => !Number.isNaN(rawGrowth.get(k) ?? Number.NaN));
+  if (months.length < 6) return null;
   let best: { m: number; w: number; sse: number } | null = null;
   for (const w of MEMORY_WEIGHTS) {
     const g = smoothGrowth(rawGrowth, w);
     let sxy = 0;
     let sxx = 0;
     for (const k of months) {
+      if (Number.isNaN(g.get(k) ?? Number.NaN)) continue;
       const x = capacityOf(g.get(k) ?? 0);
       const y = (observed.get(k) ?? 0) - capacityOf(nitrogen.get(k) ?? 0);
       sxy += x * y;
@@ -148,6 +158,7 @@ export function calibrateM(rawGrowth: ByMonth, nitrogen: ByMonth, observed: ByMo
     if (!(m > 0)) continue;
     let sse = 0;
     for (const k of months) {
+      if (Number.isNaN(g.get(k) ?? Number.NaN)) continue;
       const e = capacityOf(m * (g.get(k) ?? 0) + (nitrogen.get(k) ?? 0)) - (observed.get(k) ?? 0);
       sse += e * e;
     }
@@ -206,15 +217,15 @@ export function projectFarm(input: {
       for (let s = 0; s < 3; s++) {
         raw[s] = new Map();
         nitrogen[s] = new Map();
-        for (let k = -24; k <= 12; k++) {
+        for (let k = -PAST_MONTHS; k <= HORIZON; k++) {
           const c = climate[s].get(k);
-          if (!c || Number.isNaN(c.T)) {
-            incomplete = true;
-            raw[s].set(k, 0);
+          // Sem dado o mês não é calculado: nada de supor água ou temperatura.
+          if (!c || Number.isNaN(c.T) || Number.isNaN(c.FH)) {
+            if (k >= -11) incomplete = true;
+            raw[s].set(k, Number.NaN);
             nitrogen[s].set(k, 0);
             continue;
           }
-          if (c.incomplete && k >= -11) incomplete = true;
           raw[s].set(k, pprOf(c.T, tb) * c.FH);
           // Cada adubação responde nos 60 dias seguintes, reduzida pelo fator hídrico do mês.
           let n = 0;
@@ -244,10 +255,10 @@ export function projectFarm(input: {
         growth[s] = new Map();
         production[s] = new Map();
         capacity[s] = new Map();
-        for (let k = -11; k <= 12; k++) {
+        for (let k = -11; k <= HORIZON; k++) {
           // No M de referência o N registrado não soma: o M adubado já o representa.
-          const p = m * (g.get(k) ?? 0) + (calibrationUsed ? (nitrogen[s].get(k) ?? 0) : 0);
-          growth[s].set(k, g.get(k) ?? 0);
+          const p = m * (g.get(k) ?? Number.NaN) + (calibrationUsed ? (nitrogen[s].get(k) ?? 0) : 0);
+          growth[s].set(k, g.get(k) ?? Number.NaN);
           production[s].set(k, p);
           capacity[s].set(k, capacityOf(p));
         }
@@ -259,8 +270,8 @@ export function projectFarm(input: {
           const g = smoothGrowth(raw[s], PROJECTION.defaultMemory);
           out.production[s] = new Map();
           out.capacity[s] = new Map();
-          for (let k = -11; k <= 12; k++) {
-            const p = cm * (g.get(k) ?? 0);
+          for (let k = -11; k <= HORIZON; k++) {
+            const p = cm * (g.get(k) ?? Number.NaN);
             out.production[s].set(k, p);
             out.capacity[s].set(k, capacityOf(p));
           }
@@ -269,17 +280,20 @@ export function projectFarm(input: {
       };
       const curves = { extensiva: curve('extensiva'), adubada: curve('adubada') };
       const ppr: ByMonth = new Map();
-      for (let k = -11; k <= 12; k++) {
+      for (let k = -11; k <= HORIZON; k++) {
         const c = climate[1].get(k);
-        ppr.set(k, c && !Number.isNaN(c.T) ? pprOf(c.T, tb) : 0);
+        ppr.set(k, c && !Number.isNaN(c.T) ? pprOf(c.T, tb) : Number.NaN);
       }
 
       // O erro mostrado junto do M calibrado é o do próprio calibrado, mesmo com a tela na referência.
       const fitted = best ? smoothGrowth(raw[1], best.w) : null;
       let err = 0;
+      let errMonths = 0;
       for (const k of usable) {
         const model = fitted ? capacityOf(best!.m * (fitted.get(k) ?? 0) + (nitrogen[1].get(k) ?? 0)) : (capacity[1].get(k) ?? 0);
+        if (Number.isNaN(model)) continue;
         err += Math.abs(model - observed.get(k)!) / observed.get(k)!;
+        errMonths += 1;
       }
 
       return {
@@ -289,7 +303,7 @@ export function projectFarm(input: {
         observed,
         mCalibrated: best?.m ?? null,
         calibrationUsed,
-        error: usable.length ? err / usable.length : null,
+        error: errMonths ? err / errMonths : null,
         observedMonths: usable.length,
         m,
         curves,
@@ -336,7 +350,7 @@ export function projectScope(model: ProjModel, scope: string): ProjScope | null 
   const observed: ByMonth = new Map();
   const capacity: ByMonth[] = [new Map(), new Map(), new Map()];
   const ppr: ByMonth = new Map();
-  for (let k = -11; k <= 12; k++) {
+  for (let k = -11; k <= HORIZON; k++) {
     if (k <= 0) observed.set(k, weighted((u) => u.observed.get(k) ?? 0));
     ppr.set(k, weighted((u) => u.ppr.get(k) ?? 0));
     for (let s = 0; s < 3; s++) capacity[s].set(k, weighted((u) => u.capacity[s].get(k) ?? 0));
@@ -346,7 +360,7 @@ export function projectScope(model: ProjModel, scope: string): ProjScope | null 
     label: SERIES_LABEL[key],
     capacity: [0, 1, 2].map((s) => {
       const out: ByMonth = new Map();
-      for (let k = -11; k <= 12; k++) out.set(k, weighted((u) => u.curves[key].capacity[s].get(k) ?? 0));
+      for (let k = -11; k <= HORIZON; k++) out.set(k, weighted((u) => u.curves[key].capacity[s].get(k) ?? 0));
       return out;
     }),
   });
@@ -365,6 +379,8 @@ export interface NitrogenRow {
   kgNHa: number;
   /** FH < 0,5: sem água o adubo não responde, então não há dose. */
   blocked: boolean;
+  /** Faltou clima no mês: não há como calcular a dose. */
+  noData: boolean;
   /** UA que faltam e precisam sair por outra via (venda, suplemento, diferimento) quando o mês está bloqueado. */
   deficitUa: number;
   /** A meta passa do teto físico do pasto, mesmo com adubo. */
@@ -389,9 +405,13 @@ function doseBase(u: ProjUnit, k: number): number {
 export function nitrogenPlan(model: ProjModel, scope: string, target: number): NitrogenRow[] {
   const units = scope === 'farm' ? model.units : model.units.filter((u) => u.id === scope);
   const rows: NitrogenRow[] = [];
-  for (let k = 0; k <= 11; k++) {
+  for (let k = 0; k <= HORIZON; k++) {
     const c = model.climate[1].get(k);
     if (!c) continue;
+    if (Number.isNaN(c.FH)) {
+      rows.push({ k, month: c, capacity: Number.NaN, kgN: 0, kgNHa: 0, blocked: false, noData: true, deficitUa: 0, ceiling: false });
+      continue;
+    }
     let kgN = 0;
     let deficitUa = 0;
     let ceiling = false;
@@ -411,7 +431,38 @@ export function nitrogenPlan(model: ProjModel, scope: string, target: number): N
       }
       kgN += ((deficit * c.days) / (PROJECTION.rn * c.FH)) * u.areaHa;
     }
-    rows.push({ k, month: c, capacity: area ? cap / area : 0, kgN, kgNHa: area ? kgN / area : 0, blocked: c.FH < 0.5, deficitUa, ceiling });
+    rows.push({ k, month: c, capacity: area ? cap / area : 0, kgN, kgNHa: area ? kgN / area : 0, blocked: c.FH < 0.5, noData: false, deficitUa, ceiling });
   }
   return rows;
+}
+
+/**
+ * As águas: os seis meses seguidos de maior chuva normal no centroide (no
+ * sul da Bahia, nov a abr). O resto é a seca. Null sem a normal de todos os meses.
+ */
+export function wetSeason(normalRain: readonly (number | null)[]): number[] | null {
+  if (normalRain.length !== 12 || normalRain.some((v) => v == null)) return null;
+  let best = -1;
+  let start = 0;
+  for (let m = 0; m < 12; m++) {
+    let sum = 0;
+    for (let i = 0; i < 6; i++) sum += normalRain[(m + i) % 12]!;
+    if (sum > best + 1e-9) {
+      best = sum;
+      start = m;
+    }
+  }
+  return Array.from({ length: 6 }, (_, i) => (start + i) % 12);
+}
+
+/** Média ponderada pelos dias, só dos meses com dado. NaN se nenhum tem. */
+export function averageOver(values: { v: number; days: number }[]): number {
+  let sum = 0;
+  let days = 0;
+  for (const { v, days: d } of values) {
+    if (!Number.isFinite(v)) continue;
+    sum += v * d;
+    days += d;
+  }
+  return days ? sum / days : Number.NaN;
 }

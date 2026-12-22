@@ -81,7 +81,7 @@ function Historico() {
       <Header lead={`${formatBr(a.from)} a ${formatBr(a.to)} · ${a.days} ${a.days === 1 ? 'dia' : 'dias'} · lotação = UA-dia ÷ área ÷ dias do período`} />
 
       {/* No computador o número fica à esquerda e a composição dele à direita, para o cartão não sobrar vazio. */}
-      <section aria-label="Lotação global no período" className="grid gap-5 rounded-card bg-lime p-5 text-ink desk:grid-cols-[minmax(260px,1fr)_2fr] desk:items-center desk:gap-8 desk:p-6">
+      <section aria-label="Lotação global no período" className="grid gap-5 hero p-5 desk:grid-cols-[minmax(260px,1fr)_2fr] desk:items-center desk:gap-8 desk:p-6">
         <div className="flex flex-col">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">{a.partial ? 'Lotação global no período' : 'Lotação global anual'}</span>
           <p className="m-0 mt-3 flex items-baseline gap-3">
@@ -101,7 +101,7 @@ function Historico() {
             { label: 'Período', value: nf(a.days, 0), unit: a.days === 1 ? 'dia' : 'dias' },
             { label: 'Acumulado', value: nf(a.uaDays, 0), unit: 'UA-dia' },
           ].map((x) => (
-            <div key={x.label} className="flex flex-col gap-1 rounded-[14px] bg-ink/[0.07] px-3.5 py-3">
+            <div key={x.label} className="flex flex-col gap-1 rounded-[14px] bg-onbrand/[0.07] px-3.5 py-3">
               <dt className="text-xs font-semibold">{x.label}</dt>
               <dd className="m-0 flex items-baseline gap-1.5">
                 <span className="big text-[24px] desk:text-[28px]">{x.value}</span>
@@ -127,7 +127,7 @@ function Historico() {
               <div key={m.month} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
                 <span className={`text-[10px] font-semibold leading-none ${v == null ? 'text-unk' : ''}`}>{v == null ? '—' : nf(v, 1)}</span>
                 <i
-                  className={`w-full rounded-[4px] ${v == null ? 'bg-line' : v >= farmAvg ? 'bg-lime' : 'bg-ramp-3'}`}
+                  className={`w-full rounded-[4px] ${v == null ? 'bg-line' : v >= farmAvg ? 'bg-brand' : 'bg-ramp-3'}`}
                   style={{ height: v == null ? 3 : `${Math.max(3, (v / monthMax) * 100)}%`, maxHeight: 'calc(100% - 16px)' }}
                 />
               </div>
@@ -142,7 +142,7 @@ function Historico() {
           ))}
         </div>
         <p className="k m-0 text-xs">
-          Em {unit}. Verde-limão: mês igual ou acima da média do período ({nf(farmAvg, 2)}). Traço: mês sem registro. O mês corrente vai só até hoje.
+          Em {unit}. Verde-escuro: mês igual ou acima da média do período ({nf(farmAvg, 2)}). Traço: mês sem registro. O mês corrente vai só até hoje.
         </p>
       </section>
 
@@ -159,7 +159,7 @@ function Historico() {
                   </span>
                   <span className="big text-[20px]">{nf(value(m), 2)}</span>
                 </div>
-                <Bar fraction={value(m) / moduleMax} tone="lime" />
+                <Bar fraction={value(m) / moduleMax} tone="brand" />
                 <span className="k text-xs">
                   {m.list.length} {m.list.length === 1 ? 'piquete' : 'piquetes'} · {nf(m.area, 1)} ha · composição de hoje
                 </span>
@@ -203,7 +203,7 @@ function Historico() {
                       </span>
                       <span className={`big text-[17px] ${v < g.avg * 0.8 && g.rows.length > 1 ? 'text-warn' : ''}`}>{nf(v, 2)}</span>
                     </div>
-                    <Bar fraction={v / rowMax} tone={v >= g.avg ? 'lime' : v < g.avg * 0.8 && g.rows.length > 1 ? 'warn' : 'ramp'} mark={g.avg / rowMax} />
+                    <Bar fraction={v / rowMax} tone={v >= g.avg ? 'brand' : v < g.avg * 0.8 && g.rows.length > 1 ? 'warn' : 'ramp'} mark={g.avg / rowMax} />
                     <span className="k text-xs">
                       {nf(p.areaHa, 1)} ha · {p.grazedDays} d de pastejo · {p.periods} {p.periods === 1 ? 'período' : 'períodos'}
                       {occurred != null ? ` · ocorrida média ${nf(occurred, 2)}` : ' · não pastejado'}
@@ -216,7 +216,7 @@ function Historico() {
         ))}
 
         <p className="k m-0 text-xs">
-          Valor: lotação no período, em {unit} (o descanso entra na conta). Traço branco: média do grupo. Laranja: mais de 20% abaixo da média. Dentro do módulo a comparação é entre piquetes do mesmo rodízio; na fazenda toda, capim e categoria se misturam.
+          Valor: lotação no período, em {unit} (o descanso entra na conta). Traço escuro: média do grupo. Laranja: mais de 20% abaixo da média. Dentro do módulo a comparação é entre piquetes do mesmo rodízio; na fazenda toda, capim e categoria se misturam.
           {pasture ? ' Como houve suplemento, o ranking usa a lotação de pasto.' : ''}
         </p>
       </section>
@@ -234,8 +234,8 @@ function Header({ lead }: { lead: string }) {
   );
 }
 
-function Bar({ fraction, tone, mark }: { fraction: number; tone: 'lime' | 'ramp' | 'warn'; mark?: number }) {
-  const color = tone === 'lime' ? 'bg-lime' : tone === 'warn' ? 'bg-warn' : 'bg-ramp-3';
+function Bar({ fraction, tone, mark }: { fraction: number; tone: 'brand' | 'ramp' | 'warn'; mark?: number }) {
+  const color = tone === 'brand' ? 'bg-brand' : tone === 'warn' ? 'bg-warn' : 'bg-ramp-3';
   return (
     <div className="relative h-2 rounded-full bg-line" aria-hidden="true">
       <i className={`absolute inset-y-0 left-0 rounded-full ${color}`} style={{ width: `${Math.min(100, Math.max(0, fraction * 100))}%` }} />

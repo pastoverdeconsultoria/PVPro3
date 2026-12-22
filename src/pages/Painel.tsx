@@ -66,7 +66,7 @@ export function Painel() {
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
       <div className="flex flex-wrap gap-3 desk:gap-4">
-        <section aria-label="Lotação global da fazenda" className="min-w-0 flex-[2_1_320px] rounded-card bg-lime p-6 text-ink">
+        <section aria-label="Lotação global da fazenda" className="min-w-0 flex-[2_1_320px] hero p-6">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">Lotação global da fazenda</span>
           <p className="m-0 mt-3 flex items-baseline gap-3">
             <span className="big text-[52px] desk:text-[68px]">{t.globalUaHa == null ? '—' : nf(t.globalUaHa, 2)}</span>
@@ -266,7 +266,7 @@ function ModuleCard({ m }: { m: ModuleView }) {
       </p>
       {cur ? (
         <>
-          <p className={`m-0 text-sm ${day > total ? 'text-warn' : 'text-lime'}`}>
+          <p className={`m-0 text-sm ${day > total ? 'text-warn' : 'text-brand'}`}>
             <b>
               {cur.occupants.map((o) => o.lot.name).join(' e ')} em {cur.paddock.name}
             </b>
@@ -274,7 +274,7 @@ function ModuleCard({ m }: { m: ModuleView }) {
           </p>
           <div className="flex gap-1" aria-hidden="true">
             {Array.from({ length: Math.min(total, 30) }, (_, i) => (
-              <i key={i} className={`h-1.5 flex-1 rounded-full ${i < day ? (day > total ? 'bg-warn' : 'bg-lime') : 'bg-line2'}`} />
+              <i key={i} className={`h-1.5 flex-1 rounded-full ${i < day ? (day > total ? 'bg-warn' : 'bg-brand') : 'bg-line2'}`} />
             ))}
           </div>
           <p className="k m-0 text-xs">

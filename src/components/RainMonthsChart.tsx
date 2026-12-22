@@ -4,13 +4,15 @@ import { nf } from '../lib/format';
 
 export type RainMonth = { key: string; estimated: number; real: { mm: number; days: number } | null; normal: number | null };
 
-const GREEN = '#5DB383';
-const GREEN_DEEP = '#2F6B4A';
-const LIME = '#C6F24E';
-const TEXT = '#EEF3EC';
-const MUTED = '#9DB0A3';
-const GRID = '#223028';
-const CARD = '#121C16';
+const GREEN = '#8DB593';
+const GREEN_DEEP = '#6F9F79';
+const BRAND = '#2F4538';
+const TEXT = '#1F2E25';
+const MUTED = '#5C6B61';
+const GRID = '#E2DED2';
+const CARD = '#FFFFFF';
+/** Linha da normal: passa por cima das barras verdes. */
+const NORMAL = '#B08A2E';
 
 /** Passo redondo para a escala: 3 a 5 linhas até o maior valor. */
 export function rainScale(max: number): { top: number; step: number } {
@@ -25,7 +27,7 @@ function barPath(x: number, y: number, w: number, h: number): string {
 }
 
 /**
- * Chuva de cada mês em barras verticais: verde a estimada, verde-limão a
+ * Chuva de cada mês em barras verticais: verde a estimada, verde-escuro a
  * registrada, e a normal como uma linha contínua por cima. Tocar no mês mostra
  * os números dele.
  */
@@ -81,13 +83,13 @@ export function RainMonthsChart({ months }: { months: RainMonth[] }) {
           estimada
         </span>
         <span className="flex items-center gap-1.5">
-          <i className="h-3 w-3 rounded-[4px] bg-lime" />
+          <i className="h-3 w-3 rounded-[4px] bg-brand" />
           registrada
         </span>
         <span className="flex items-center gap-1.5">
           <svg width="18" height="8">
-            <line x1="0" y1="4" x2="18" y2="4" stroke={TEXT} strokeWidth="2" />
-            <circle cx="9" cy="4" r="3" fill={CARD} stroke={TEXT} strokeWidth="1.5" />
+            <line x1="0" y1="4" x2="18" y2="4" stroke={NORMAL} strokeWidth="2" />
+            <circle cx="9" cy="4" r="3" fill={CARD} stroke={NORMAL} strokeWidth="1.5" />
           </svg>
           normal
         </span>
@@ -101,8 +103,8 @@ export function RainMonthsChart({ months }: { months: RainMonth[] }) {
               <stop offset="1" stopColor={GREEN_DEEP} />
             </linearGradient>
             <linearGradient id="chuva-reg" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={LIME} />
-              <stop offset="1" stopColor="#7FA32A" />
+              <stop offset="0" stopColor="#47735A" />
+              <stop offset="1" stopColor={BRAND} />
             </linearGradient>
           </defs>
 
@@ -131,16 +133,16 @@ export function RainMonthsChart({ months }: { months: RainMonth[] }) {
                 {bars.map((b) =>
                   b.v > 0 ? <path key={b.id} data-barra={b.id} d={barPath(b.x, y(b.v), bw, Math.max(1.5, base - y(b.v)))} fill={b.fill} /> : null,
                 )}
-                <text x={cx(i)} y={H - 8} textAnchor="middle" fontSize={slot >= 30 ? 12 : 10} fontWeight={i === sel ? 700 : 400} fill={i === sel ? LIME : MUTED}>
+                <text x={cx(i)} y={H - 8} textAnchor="middle" fontSize={slot >= 30 ? 12 : 10} fontWeight={i === sel ? 700 : 400} fill={i === sel ? BRAND : MUTED}>
                   {monthLabel(x.key).slice(0, 3)}
                 </text>
               </g>
             );
           })}
 
-          <polyline points={normal.map((p) => p!.join(',')).join(' ')} fill="none" stroke={TEXT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
+          <polyline points={normal.map((p) => p!.join(',')).join(' ')} fill="none" stroke={NORMAL} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
           {normal.map((p, i) => (
-            <circle key={i} cx={p![0]} cy={p![1]} r={3} fill={CARD} stroke={TEXT} strokeWidth={1.5} />
+            <circle key={i} cx={p![0]} cy={p![1]} r={3} fill={CARD} stroke={NORMAL} strokeWidth={1.5} />
           ))}
 
           {/* Um número por mês, o que vale no cálculo (a registrada, quando há), em cima da barra dela. */}
@@ -153,7 +155,7 @@ export function RainMonthsChart({ months }: { months: RainMonth[] }) {
                   textAnchor="middle"
                   fontSize={slot >= 34 ? 12 : 10}
                   fontWeight={700}
-                  fill={x.real ? LIME : TEXT}
+                  fill={x.real ? BRAND : TEXT}
                   stroke={CARD}
                   strokeWidth={3}
                   paintOrder="stroke"
@@ -196,13 +198,13 @@ export function RainMonthsChart({ months }: { months: RainMonth[] }) {
         <dl className="m-0 grid grid-cols-3 gap-2">
           <div className="flex flex-col">
             <dt className="k text-xs">estimada</dt>
-            <dd className="big m-0 text-[22px] text-ramp-3">
+            <dd className="big m-0 text-[22px] text-ramp-4">
               {nf(m.estimated, 0)} <span className="text-xs font-normal">mm</span>
             </dd>
           </div>
           <div className="flex flex-col">
             <dt className="k text-xs">registrada</dt>
-            <dd className={`big m-0 text-[22px] ${m.real ? 'text-lime' : 'text-unk'}`}>
+            <dd className={`big m-0 text-[22px] ${m.real ? 'text-brand' : 'text-unk'}`}>
               {m.real ? (
                 <>
                   {nf(m.real.mm, 0)} <span className="text-xs font-normal">mm</span>

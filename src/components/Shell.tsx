@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { BrandMark, SignalPill } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { useOnline } from '../lib/useOnline';
 import { dateTimeText } from '../lib/format';
@@ -60,12 +61,15 @@ export function Shell() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-line bg-bg/95">
+      <header className="sticky top-0 z-20 border-b-[3px] border-gold bg-brand">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-3.5 py-2 desk:px-6 desk:py-2.5">
-          <Link to="/fazendas" className="flex min-h-[44px] min-w-0 flex-col justify-center gap-0.5 text-text no-underline">
-            <span className="eyebrow">{farm ? 'Fazenda · trocar' : 'Fazenda'}</span>
+          <Link to="/fazendas" className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-onbrand no-underline desk:flex-none">
+            <BrandMark />
+            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="eyebrow !text-gold">{farm ? 'Fazenda · trocar' : 'Fazenda'}</span>
             <span className="truncate font-display text-[19px] font-bold tracking-[-0.01em] desk:text-[22px]">
               {farm ? farm.name : 'Nenhuma aberta'}
+            </span>
             </span>
           </Link>
 
@@ -74,7 +78,7 @@ export function Shell() {
           {farm ? (
             <nav
               aria-label="Áreas do sistema"
-              className="fixed inset-x-2 bottom-2 z-30 flex justify-between gap-0.5 rounded-[20px] border border-line bg-card p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.6)] desk:static desk:gap-1 desk:rounded-full desk:p-1 desk:shadow-none"
+              className="fixed inset-x-2 bottom-2 z-30 flex justify-between gap-0.5 rounded-[20px] border border-line bg-card p-1.5 shadow-[0_8px_30px_rgba(47,69,56,0.25)] desk:static desk:gap-1 desk:rounded-full desk:p-1 desk:shadow-none"
             >
               {tabs.map((t) => (
                 <NavLink
@@ -82,13 +86,13 @@ export function Shell() {
                   to={t.to}
                   end={t.end}
                   className={({ isActive }) =>
-                    `${tabBase} ${isActive ? 'bg-lime font-semibold text-ink' : 'font-medium text-text'}`
+                    `${tabBase} ${isActive ? 'bg-brand font-semibold text-onbrand' : 'font-medium text-text'}`
                   }
                 >
                   <span className="relative">
                     <Icon name={t.icon} />
                     {t.to === '/' && newReports ? (
-                      <span className="absolute -right-2.5 -top-1.5 min-w-[16px] desk:-left-3 desk:right-auto rounded-full bg-warn px-1 text-center text-[10px] font-bold leading-4 text-ink" aria-label={`${newReports} ${newReports === 1 ? 'relato novo' : 'relatos novos'} no caderno`}>
+                      <span className="absolute -right-2.5 -top-1.5 min-w-[16px] desk:-left-3 desk:right-auto rounded-full bg-warn px-1 text-center text-[10px] font-bold leading-4 text-onbrand" aria-label={`${newReports} ${newReports === 1 ? 'relato novo' : 'relatos novos'} no caderno`}>
                         {newReports}
                       </span>
                     ) : null}
@@ -99,15 +103,7 @@ export function Shell() {
             </nav>
           ) : null}
 
-          <span
-            role="status"
-            className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-semibold ${
-              online ? 'border-line text-muted' : 'border-warn text-warn'
-            }`}
-          >
-            <i aria-hidden="true" className={`h-2 w-2 rounded-full ${online ? 'bg-ramp-3' : 'bg-warn'}`} />
-            {online ? 'Online' : 'Sem sinal'}
-          </span>
+          <SignalPill online={online} />
         </div>
 
         {outbox ? (

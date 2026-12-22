@@ -59,7 +59,7 @@ export function Fazendas() {
                     type="button"
                     onClick={() => open(f.id)}
                     className={`flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] border bg-bg px-4 py-2.5 text-left text-text ${
-                      f.id === farmId ? 'border-lime' : 'border-line2'
+                      f.id === farmId ? 'border-brand' : 'border-line2'
                     }`}
                   >
                     <span className="flex min-w-0 flex-col">

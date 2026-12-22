@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FarmMap, type MapShape } from '../components/FarmMap';
+import { SignalPill } from '../components/Brand';
+import { PICK_STYLES } from '../lib/farm/paddockStyle';
 import type { NotebookContext, NotebookReport } from '../data/types';
 import { nf } from '../lib/format';
 import { addDays, formatDayMonth, todayLocal } from '../lib/lots/dates';
@@ -265,9 +267,9 @@ export function CadernoPublico({ token }: { token: string }) {
             <Emoji size="text-7xl">🌧️</Emoji>
             <span className="font-display text-[30px] font-extrabold text-proj">CHOVEU</span>
           </button>
-          <button type="button" aria-label="Mudei o gado" onClick={() => setScreen('cattle')} className="flex cursor-pointer flex-col items-center gap-1 rounded-[28px] border-4 border-lime bg-lime/10 py-8 active:scale-[0.98]">
+          <button type="button" aria-label="Mudei o gado" onClick={() => setScreen('cattle')} className="flex cursor-pointer flex-col items-center gap-1 rounded-[28px] border-4 border-brand bg-brand/10 py-8 active:scale-[0.98]">
             <Emoji size="text-7xl">🐮</Emoji>
-            <span className="font-display text-[30px] font-extrabold text-lime">MUDEI O GADO</span>
+            <span className="font-display text-[30px] font-extrabold text-brand">MUDEI O GADO</span>
           </button>
           <p className="k m-0 text-center">
             {state.reporter} ·{' '}
@@ -371,7 +373,7 @@ export function CadernoPublico({ token }: { token: string }) {
                         setLotId(l.id);
                         setDestId('');
                       }}
-                      className={`flex cursor-pointer flex-col gap-0.5 rounded-[18px] border-2 px-4 py-3.5 text-left text-text ${on ? 'border-lime bg-lime/10' : 'border-line2 bg-card'}`}
+                      className={`flex cursor-pointer flex-col gap-0.5 rounded-[18px] border-2 px-4 py-3.5 text-left text-text ${on ? 'border-brand bg-brand/10' : 'border-line2 bg-card'}`}
                     >
                       <span className="text-[19px] font-bold">
                         <Emoji inline>🐂</Emoji> {l.name}
@@ -407,11 +409,7 @@ export function CadernoPublico({ token }: { token: string }) {
                       if (id !== here) setDestId(id);
                     }}
                     styleOf={(id) =>
-                      id === destId
-                        ? { fill: '#C6F24E', text: '#0B120E' }
-                        : id === here
-                          ? { fill: '#18211C', text: '#9DB0A3', dashed: true }
-                          : { fill: '#2F6B4A', text: '#EEF3EC' }
+                      id === destId ? PICK_STYLES.chosen : id === here ? PICK_STYLES.here : PICK_STYLES.other
                     }
                   />
                 </div>
@@ -426,7 +424,7 @@ export function CadernoPublico({ token }: { token: string }) {
                     <p className="note text-center" role="status">📍 Procurando o GPS…</p>
                   ) : gps.status === 'ok' ? (
                     herePaddock && herePaddock.id !== here ? (
-                      <button type="button" className="min-h-[54px] cursor-pointer rounded-[16px] border-2 border-lime bg-lime/10 px-3 text-[17px] font-bold text-lime" onClick={() => setDestId(herePaddock.id)}>
+                      <button type="button" className="min-h-[54px] cursor-pointer rounded-[16px] border-2 border-brand bg-brand/10 px-3 text-[17px] font-bold text-brand" onClick={() => setDestId(herePaddock.id)}>
                         📍 Você está no {herePaddock.name}. Tocar para escolher
                       </button>
                     ) : (
@@ -448,7 +446,7 @@ export function CadernoPublico({ token }: { token: string }) {
                       type="button"
                       aria-pressed={p.id === destId}
                       onClick={() => setDestId(p.id)}
-                      className={`min-h-[52px] cursor-pointer rounded-[14px] border-2 px-1 text-[16px] font-bold ${p.id === destId ? 'border-lime bg-lime text-ink' : 'border-line2 bg-card text-text'}`}
+                      className={`min-h-[52px] cursor-pointer rounded-[14px] border-2 px-1 text-[16px] font-bold ${p.id === destId ? 'border-brand bg-brand text-onbrand' : 'border-line2 bg-card text-text'}`}
                     >
                       {p.name}
                     </button>
@@ -492,20 +490,17 @@ export function CadernoPublico({ token }: { token: string }) {
 function Frame({ farm, online, pending, children }: { farm: string; online: boolean; pending: number; children: ReactNode }) {
   return (
     <div className="min-h-[100dvh]">
-      <header className="border-b-4 border-lime bg-card px-4 pb-3.5 pt-4">
+      <header className="border-b-4 border-gold bg-brand px-4 text-onbrand pb-3.5 pt-4">
         <div className="mx-auto flex max-w-[480px] items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="eyebrow">Caderno da fazenda</span>
+            <span className="eyebrow !text-gold">Caderno da fazenda</span>
             {farm ? <h1 className="big m-0 truncate text-[26px]">{farm}</h1> : null}
           </div>
-          <span role="status" className={`mt-1 inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-semibold ${online ? 'border-line text-muted' : 'border-warn text-warn'}`}>
-            <i aria-hidden="true" className={`h-2 w-2 rounded-full ${online ? 'bg-ramp-3' : 'bg-warn'}`} />
-            {online ? 'Online' : 'Sem sinal'}
-          </span>
+          <SignalPill online={online} className="mt-1" />
         </div>
         {pending ? (
           <div className="mx-auto mt-2 max-w-[480px]">
-            <span className="inline-block rounded-full bg-warn px-3 py-1 text-[13px] font-bold text-ink">📥 {pending} esperando sinal pra enviar</span>
+            <span className="inline-block rounded-full bg-warn px-3 py-1 text-[13px] font-bold text-onbrand">📥 {pending} esperando sinal pra enviar</span>
           </div>
         ) : null}
       </header>

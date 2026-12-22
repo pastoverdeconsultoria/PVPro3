@@ -2,17 +2,26 @@ import type { ShapeStyle } from '../../components/FarmMap';
 import { nf } from '../format';
 import type { PaddockView } from './farmView';
 
-// Paleta do simulador (CLAUDE.md, Design).
+// Paleta da marca (CLAUDE.md, Design).
 export const MAP_COLORS = {
-  occupied: '#C6F24E',
-  rest0: '#1E3A2B',
-  rest7: '#2F6B4A',
-  rest14: '#5DB383',
-  unknown: '#3A433E',
-  off: '#18211C',
+  occupied: '#C8A951',
+  rest0: '#DFE9DB',
+  rest7: '#AECBAC',
+  rest14: '#6F9F79',
+  unknown: '#D2CDC1',
+  off: '#F0EEE7',
   /** No mapa por módulo: pasto sem módulo, vazio e ocupado. */
-  loose: '#7C8A81',
-  looseOccupied: '#424B45',
+  loose: '#B9BFB8',
+  looseOccupied: '#5F6A63',
+} as const;
+
+/** Letra sobre piquete claro, letra apagada e a escolha de piquete no Campo e no caderno. */
+export const MAP_TEXT = '#16221B';
+const MAP_TEXT_OFF = '#5C6B61';
+export const PICK_STYLES = {
+  chosen: { fill: '#2F4538', text: '#F7F6F2' },
+  here: { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true },
+  other: { fill: MAP_COLORS.rest7, text: MAP_TEXT },
 } as const;
 
 /** Quanto sobra da cor do módulo no piquete ocupado: o mesmo tom, mais escuro. */
@@ -64,17 +73,17 @@ export function moduleStyle(p: PaddockView, moduleColor: string | null): ShapeSt
       cow: true,
     };
   }
-  if (!moduleColor && !p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: '#9DB0A3', dashed: true, lines: [] };
-  return { fill: moduleColor ?? MAP_COLORS.loose, text: '#0B120E', lines: emptyLines(p) };
+  if (!moduleColor && !p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true, lines: [] };
+  return { fill: moduleColor ?? MAP_COLORS.loose, text: MAP_TEXT, lines: emptyLines(p) };
 }
 
-/** Mapa por descanso: ocupado em verde-limão, vazio pela idade do descanso. */
+/** Mapa por descanso: ocupado em dourado, vazio pela idade do descanso. */
 export function paddockStyle(p: PaddockView): ShapeStyle {
   if (p.occupants.length) {
-    return { fill: MAP_COLORS.occupied, text: '#0B120E', lines: occupiedLines(p), cow: true };
+    return { fill: MAP_COLORS.occupied, text: MAP_TEXT, lines: occupiedLines(p), cow: true };
   }
-  if (!p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: '#9DB0A3', dashed: true, lines: [] };
-  if (p.restDays == null) return { fill: MAP_COLORS.unknown, text: '#EEF3EC', lines: emptyLines(p) };
+  if (!p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true, lines: [] };
+  if (p.restDays == null) return { fill: MAP_COLORS.unknown, text: MAP_TEXT, lines: emptyLines(p) };
   const fill = p.restDays >= 14 ? MAP_COLORS.rest14 : p.restDays >= 7 ? MAP_COLORS.rest7 : MAP_COLORS.rest0;
-  return { fill, text: p.restDays >= 14 ? '#0B120E' : '#EEF3EC', lines: emptyLines(p) };
+  return { fill, text: MAP_TEXT, lines: emptyLines(p) };
 }

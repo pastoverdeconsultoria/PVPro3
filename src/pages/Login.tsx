@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { BrandLogo } from '../components/Brand';
 import { ErrorText, Field, useAction } from '../components/ui';
 import { useApp } from '../state/AppContext';
 
@@ -39,7 +40,8 @@ export function Login() {
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col justify-center gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <span className="eyebrow">Gestão de pastagem</span>
+        <BrandLogo />
+        <span className="eyebrow mt-3">Gestão de pastagem</span>
         <h1 className="big m-0 text-[38px]">PVPro3</h1>
         <p className="k m-0">Lotação ocorrida, calculada das movimentações de gado.</p>
       </div>
@@ -133,7 +135,8 @@ export function NovaSenha() {
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col justify-center gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <span className="eyebrow">PVPro3</span>
+        <BrandLogo />
+        <span className="eyebrow mt-3">PVPro3</span>
         <h1 className="big m-0 text-[32px]">Senha nova</h1>
       </div>
       <form className="card flex flex-col gap-3.5" aria-label="Senha nova" onSubmit={submit} noValidate>

@@ -55,7 +55,7 @@ export function UndoImportSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Desfazer importação" onClose={onClose}>
       {done != null ? (
-        <p className="m-0 font-display text-[20px] font-bold text-lime" role="status">
+        <p className="m-0 font-display text-[20px] font-bold text-brand" role="status">
           {plural(done)} {done === 1 ? 'excluído' : 'excluídos'}.
         </p>
       ) : null}

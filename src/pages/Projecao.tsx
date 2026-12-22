@@ -17,7 +17,7 @@ const monthKey = (m: { year: number; month: number }) => `${m.year}-${String(m.m
 const shortMonth = (m: { year: number; month: number }, currentYear: number) =>
   `${monthLabel(monthKey(m)).slice(0, 3)}${m.year === currentYear ? '' : `/${String(m.year).slice(2)}`}`;
 
-/** Cores das curvas, conferidas no fundo escuro (contraste e daltonismo). */
+/** Cores das curvas, com contraste de pelo menos 3:1 no cartão branco. */
 const SERIES_COLOR: Record<ProjSeries['key'], string> = { extensiva: '#D55181', adubada: '#3987E5', calibrado: '#3987E5' };
 
 const valueAt = (s: ProjSeries, k: number, scenario = 1) => s.capacity[scenario].get(k) ?? 0;
@@ -214,7 +214,7 @@ export function Projecao() {
       </div>
 
       <div className="flex flex-wrap gap-3 desk:gap-4">
-        <section aria-label="Capacidade sustentável do mês" className="min-w-0 flex-[2_1_300px] rounded-card bg-lime p-5 text-ink">
+        <section aria-label="Capacidade sustentável do mês" className="min-w-0 flex-[2_1_300px] hero p-5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
             Sustentável em {shortMonth(now, year)} · {sc.name}
           </span>
@@ -272,7 +272,7 @@ export function Projecao() {
                     <span className="k text-xs">UA/ha</span>
                   </span>
                   {sc.current > 0 ? (
-                    <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-lime'}`}>
+                    <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-brand'}`}>
                       {balance < 0 ? '−' : '+'}
                       {nf(Math.abs(balance), 2)} sobre hoje
                     </span>
@@ -312,7 +312,7 @@ export function Projecao() {
         <h2 className="h2">Ocorrido e projetado</h2>
         <Chart sc={sc} year={year} />
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted">
-          <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-lime" />Lotação de pasto ocorrida</li>
+          <li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-3 w-3 rounded-[3px] bg-brand" />Lotação de pasto ocorrida</li>
           {sc.series.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5"><i aria-hidden="true" className="h-[3px] w-4" style={{ background: SERIES_COLOR[s.key] }} />{two ? s.label : `Capacidade (${s.label})`}</li>
           ))}
@@ -348,7 +348,7 @@ export function Projecao() {
                           {two ? s.label : 'capacidade'}
                         </span>
                         <span className="big text-[19px]">{nf(cap, 2)}</span>
-                        {sc.current > 0 ? <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-lime'}`}>{balance < 0 ? '−' : '+'}{nf(Math.abs(balance), 2)}</span> : null}
+                        {sc.current > 0 ? <span className={`text-[12px] font-semibold ${balance < 0 ? 'text-warn' : 'text-brand'}`}>{balance < 0 ? '−' : '+'}{nf(Math.abs(balance), 2)}</span> : null}
                         <span className="k text-[11px]" title="cenário seco a chuvoso">
                           {nf(valueAt(s, k, 0), 2)} a {nf(valueAt(s, k, 2), 2)}
                         </span>
@@ -398,7 +398,7 @@ export function Projecao() {
             </ul>
             <dl className="m-0 grid grid-cols-3 gap-2 rounded-[14px] bg-bg p-3">
               <div>
-                <dd className="big m-0 text-[20px] text-lime">{nf(totalKg / 1000, 1)} t</dd>
+                <dd className="big m-0 text-[20px] text-brand">{nf(totalKg / 1000, 1)} t</dd>
                 <dt className="k text-xs">N em 12 meses</dt>
               </div>
               <div>
@@ -505,28 +505,28 @@ function Chart({ sc, year }: { sc: ProjScope; year: number }) {
     <div ref={box} className="w-full">
     <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block max-w-full" role="img" aria-label={summary}>
       {[0.25, 0.5, 0.75, 1].map((f) => (
-        <line key={f} x1={0} x2={W} y1={y((max / 1.08) * f)} y2={y((max / 1.08) * f)} stroke="#223028" strokeWidth={1} />
+        <line key={f} x1={0} x2={W} y1={y((max / 1.08) * f)} y2={y((max / 1.08) * f)} stroke="#E2DED2" strokeWidth={1} />
       ))}
       {sc.series.map((s) => (
         <polygon key={s.key} points={band(s)} fill={SERIES_COLOR[s.key]} opacity={0.22} />
       ))}
       {ks.filter((k) => k <= 0).map((k) => {
         const v = sc.observed.get(k) ?? 0;
-        return v > 0 ? <rect key={k} x={x(k) - slot * 0.32} width={slot * 0.64} y={y(v)} height={H - bottom - y(v)} rx={2} fill="#C6F24E" opacity={k === 0 ? 0.6 : 1} /> : null;
+        return v > 0 ? <rect key={k} x={x(k) - slot * 0.32} width={slot * 0.64} y={y(v)} height={H - bottom - y(v)} rx={2} fill="#2F4538" opacity={k === 0 ? 0.6 : 1} /> : null;
       })}
-      <line x1={x(0) + slot / 2} x2={x(0) + slot / 2} y1={top} y2={H - bottom} stroke="#9DB0A3" strokeWidth={1} />
-      {sc.current > 0 ? <line x1={x(0)} x2={W} y1={y(sc.current)} y2={y(sc.current)} stroke="#FF8A3D" strokeWidth={2} strokeDasharray="6 5" /> : null}
+      <line x1={x(0) + slot / 2} x2={x(0) + slot / 2} y1={top} y2={H - bottom} stroke="#5C6B61" strokeWidth={1} />
+      {sc.current > 0 ? <line x1={x(0)} x2={W} y1={y(sc.current)} y2={y(sc.current)} stroke="#B04A0E" strokeWidth={2} strokeDasharray="6 5" /> : null}
       {sc.series.map((s) => (
         <polyline key={s.key} data-serie={s.key} points={ks.map((k) => point(s, k)).join(' ')} fill="none" stroke={SERIES_COLOR[s.key]} strokeWidth={2.5} strokeLinejoin="round" />
       ))}
       {ks.map((k) =>
         ((k % every) + every) % every === 0 ? (
-          <text key={k} x={Math.min(x(k), W - 2)} y={H - 6} textAnchor={x(k) + 14 > W ? 'end' : 'middle'} fontSize={12} fill={k === 0 ? '#EEF3EC' : '#9DB0A3'} fontWeight={k === 0 ? 700 : 400}>
+          <text key={k} x={Math.min(x(k), W - 2)} y={H - 6} textAnchor={x(k) + 14 > W ? 'end' : 'middle'} fontSize={12} fill={k === 0 ? '#1F2E25' : '#5C6B61'} fontWeight={k === 0 ? 700 : 400}>
             {shortMonth(sc.months.get(k)!, year).slice(0, 3)}
           </text>
         ) : null,
       )}
-      <text x={4} y={top + 10} fontSize={12} fill="#9DB0A3">
+      <text x={4} y={top + 10} fontSize={12} fill="#5C6B61">
         {nf(max / 1.08, 1)} UA/ha
       </text>
     </svg>

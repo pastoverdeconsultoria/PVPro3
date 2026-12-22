@@ -186,8 +186,8 @@ function Members() {
           </Field>
           <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Tipo de acesso">
             {(['viewer', 'member'] as const).map((r) => (
-              <label key={r} className={`flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-[12px] border px-3 py-2 ${role === r ? 'border-lime' : 'border-line2'}`}>
-                <input type="radio" name="tipo-acesso" className="mt-1 accent-[#C6F24E]" checked={role === r} onChange={() => setRole(r)} />
+              <label key={r} className={`flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-[12px] border px-3 py-2 ${role === r ? 'border-brand' : 'border-line2'}`}>
+                <input type="radio" name="tipo-acesso" className="mt-1 accent-brand" checked={role === r} onChange={() => setRole(r)} />
                 <span className="flex flex-col">
                   <span className="text-sm font-semibold">{r === 'viewer' ? 'Leitura + campo (cliente)' : 'Acesso completo'}</span>
                   <span className="k text-xs">

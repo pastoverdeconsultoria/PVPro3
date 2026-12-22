@@ -71,9 +71,10 @@ export interface ProjectionReport {
 const INK: [number, number, number] = [16, 24, 19];
 const MUTED: [number, number, number] = [96, 112, 102];
 const LINE: [number, number, number] = [216, 224, 218];
-const BG_DARK: [number, number, number] = [11, 18, 14];
-const LIME: [number, number, number] = [198, 242, 78];
-const BAR: [number, number, number] = [127, 163, 42];
+const BRAND: [number, number, number] = [47, 69, 56];
+const GOLD: [number, number, number] = [200, 169, 81];
+const CREAM: [number, number, number] = [247, 246, 242];
+const BAR: [number, number, number] = [47, 69, 56];
 const WARN: [number, number, number] = [214, 98, 30];
 const SOFT: [number, number, number] = [244, 247, 243];
 
@@ -119,19 +120,21 @@ export function buildProjectionPdf(r: ProjectionReport, JsPDF: typeof JsPdf, aut
   const t = (s: string) => pdfText(s);
   doc.setProperties({ title: t(`Projeção · ${r.farmName} · ${r.scopeName}`), creator: 'Projeção de capacidade de suporte' });
 
-  // Cabeçalho escuro com o verde-limão do app.
-  doc.setFillColor(...BG_DARK);
+  // Cabeçalho no verde da marca, com o filete dourado.
+  doc.setFillColor(...BRAND);
   doc.rect(0, 0, W, 30, 'F');
-  doc.setTextColor(...LIME);
+  doc.setFillColor(...GOLD);
+  doc.rect(0, 30, W, 0.8, 'F');
+  doc.setTextColor(...GOLD);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.text(t('PROJEÇÃO DE CAPACIDADE DE SUPORTE'), M, 10);
-  doc.setTextColor(238, 243, 236);
+  doc.setTextColor(...CREAM);
   doc.setFontSize(17);
   doc.text(t(doc.splitTextToSize(r.farmName, CW - 50)[0] ?? r.farmName), M, 19);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.setTextColor(157, 176, 163);
+  doc.setTextColor(200, 210, 202);
   doc.text(t(`${r.scopeName} · ${nf(r.areaHa, 1)} ha de pastejo`), M, 25.5);
   doc.setFontSize(8);
   doc.text(t(`Gerado em ${stamp(r.generatedAt)}`), W - M, 10, { align: 'right' });
@@ -165,19 +168,19 @@ export function buildProjectionPdf(r: ProjectionReport, JsPDF: typeof JsPdf, aut
   const ch = 10 + Math.max(...cards.map((c) => c.lines.length)) * 8.5;
   cards.forEach((c, i) => {
     const x = M + i * (cw + gap);
-    if (i === 0) doc.setFillColor(...LIME);
+    if (i === 0) doc.setFillColor(...BRAND);
     else doc.setFillColor(...SOFT);
     doc.roundedRect(x, y, cw, ch, 2, 2, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7);
-    doc.setTextColor(...(i === 0 ? INK : MUTED));
+    doc.setTextColor(...(i === 0 ? CREAM : MUTED));
     doc.text(t(c.label.toUpperCase()), x + 3, y + 5.5, { maxWidth: cw - 6 });
     c.lines.forEach((l, j) => {
       const ly = y + 11 + j * 8.5;
       if (l.k) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
-        doc.setTextColor(...(i === 0 ? INK : MUTED));
+        doc.setTextColor(...(i === 0 ? CREAM : MUTED));
         if (l.c && i > 0) {
           doc.setFillColor(...l.c);
           doc.rect(x + 3, ly - 2.1, 2, 2, 'F');
@@ -186,7 +189,7 @@ export function buildProjectionPdf(r: ProjectionReport, JsPDF: typeof JsPdf, aut
       }
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
-      doc.setTextColor(...INK);
+      doc.setTextColor(...(i === 0 ? CREAM : INK));
       doc.text(t(l.v), x + 3, ly + (l.k ? 4.6 : 5));
     });
   });

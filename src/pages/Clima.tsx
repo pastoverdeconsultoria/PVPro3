@@ -52,7 +52,7 @@ export function Clima() {
       )}
 
       <div className="flex flex-wrap gap-3 desk:gap-4">
-        <section aria-label="Chuva registrada no mês" className="min-w-0 flex-[2_1_280px] rounded-card bg-lime p-5 text-ink">
+        <section aria-label="Chuva registrada no mês" className="min-w-0 flex-[2_1_280px] hero p-5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">Chuva registrada em {monthLabel(todayLocal().slice(0, 7))}</span>
           <p className="m-0 mt-2.5 flex items-baseline gap-2.5">
             <span className="big text-[48px] desk:text-[60px]">{thisMonth ? nf(thisMonth.mm, 1) : '—'}</span>
@@ -137,7 +137,7 @@ export function Clima() {
                 <span>
                   <b>Total de {y.year}</b> <span className="k text-xs">· {y.days} {y.days === 1 ? 'dia' : 'dias'} com leitura</span>
                 </span>
-                <b className="text-lime">{nf(y.mm, 1)} mm</b>
+                <b className="text-brand">{nf(y.mm, 1)} mm</b>
               </li>
             ))}
           </ul>

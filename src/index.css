@@ -16,7 +16,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #c6f24e;
+    outline: 2px solid #2f4538;
     outline-offset: 2px;
   }
 }
@@ -27,7 +27,7 @@
   }
 
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-lime;
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-brand;
   }
 
   .k {
@@ -42,13 +42,22 @@
     @apply font-display font-bold leading-none tracking-[-0.02em];
   }
 
+  h1.big {
+    @apply font-title tracking-normal;
+  }
+
+  /* Cartão de destaque: verde da marca com o filete dourado. */
+  .hero {
+    @apply rounded-card border-b-4 border-gold bg-brand text-onbrand;
+  }
+
   /* Alvo de toque mínimo de 44 px em todo botão. */
   .btn {
     @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-line2 bg-transparent px-[18px] text-sm font-semibold text-text no-underline hover:border-muted disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .btn-pri {
-    @apply border-lime bg-lime text-ink hover:border-lime;
+    @apply border-brand bg-brand text-onbrand hover:border-brand;
   }
 
   .btn-danger {
@@ -66,7 +75,7 @@
   /* 16 px no texto: abaixo disso o Android dá zoom na tela ao focar o campo. */
   .in {
     @apply min-h-[46px] w-full min-w-0 rounded-[12px] border border-line2 bg-bg px-3.5 text-[16px] text-text;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   .in::placeholder {
@@ -78,7 +87,7 @@
   }
 
   .chip-on {
-    @apply border-lime bg-lime text-ink;
+    @apply border-brand bg-brand text-onbrand;
   }
 
   .err {

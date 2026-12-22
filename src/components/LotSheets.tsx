@@ -148,7 +148,7 @@ export function NewLotSheet({ onClose }: { onClose: () => void }) {
           <Field label="Peso médio (kg)">{(id) => <input id={id} className="in" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />}</Field>
         </div>
         <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
-          <input type="checkbox" className="h-5 w-5 accent-[#C6F24E]" checked={weighed} onChange={(e) => setWeighed(e.target.checked)} />
+          <input type="checkbox" className="h-5 w-5 accent-brand" checked={weighed} onChange={(e) => setWeighed(e.target.checked)} />
           Esse peso é de balança (conta como primeira pesagem)
         </label>
         <DateField label="Formado em" value={date} onChange={setDate} />
@@ -368,7 +368,7 @@ function RenameLot({ lotId, current }: { lotId: string; current: string }) {
       </Field>
       <ErrorText>{error}</ErrorText>
       {saved && !changed ? (
-        <p className="m-0 text-sm text-lime" role="status">
+        <p className="m-0 text-sm text-brand" role="status">
           Nome alterado.
         </p>
       ) : null}

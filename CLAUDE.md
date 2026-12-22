@@ -133,7 +133,13 @@ eficiência de pastejo = 50%
 
 ## Design
 
-Escuro com verde-limão. Fundo `#0B120E`, card `#121C16`, linha `#223028`, texto `#EEF3EC`, secundário `#9DB0A3`, destaque `#C6F24E`, alerta `#FF8A3D`, sem dado `#3A433E`, rampa verde `#1E3A2B` `#2F6B4A` `#5DB383`. Space Grotesk em títulos e números grandes, Inter no corpo, números tabulares.
+**Identidade da Pasto Verde, só modo claro** (Lucas, 21 dez 2026: a paleta escura com verde-limão ficou parecida com a de outro app; o modo escuro ficou para depois, e **sem dourado em área grande**, que ele achou com tom de terra).
+
+- Tokens em `tailwind.config.js`: fundo creme `#F7F6F2`, card branco, `brand` `#2F4538`, `onbrand` `#F7F6F2` (texto sobre o verde), `gold` `#C8A951`, texto `#1F2E25`, secundário `#5C6B61`, alerta `#B04A0E`, sem dado `#7C867E`, rampa `#DFE9DB` `#AECBAC` `#6F9F79`.
+- `gold` só em filete, no piquete ocupado e em texto sobre o verde: no creme o contraste é 2,1.
+- Cores do mapa e da escolha de piquete em `src/lib/farm/paddockStyle.ts`. Cartão de destaque: classe `hero`.
+- Títulos de página em Georgia (`font-title`; no Android, Gelasio, que vai no pacote). Números e corpo em Inter, tabulares.
+- Logo em `public/marca/` (branco com transparência, só sobre o verde) e `src/components/Brand.tsx`.
 
 - Mapa: cor do módulo; piquete **ocupado = tom mais escuro da mesma cor + símbolo do boi**; sem módulo em cinza. Seletor "Cor por: Módulo | Descanso" (`src/lib/farm/paddockStyle.ts`).
 - Gráficos em SVG na largura real (`ResizeObserver`), fonte 12 px.

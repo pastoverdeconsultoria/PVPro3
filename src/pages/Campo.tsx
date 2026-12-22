@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Back, BigButton, Emoji, NumPad, Result, Step, WhenPicker, type When } from '../components/fieldUi';
 import { FarmMap, type MapShape } from '../components/FarmMap';
+import { PICK_STYLES } from '../lib/farm/paddockStyle';
 import { pointInPolygon } from '../lib/geo';
 import { nf } from '../lib/format';
 import { rainOn } from '../lib/farm/rain';
@@ -100,7 +101,7 @@ export function Campo() {
           setLotId(l.lot.id);
           setDestId('');
         }}
-        className={`flex cursor-pointer flex-col gap-0.5 rounded-[18px] border-2 px-4 py-3.5 text-left text-text ${on ? 'border-lime bg-lime/10' : 'border-line2 bg-card'}`}
+        className={`flex cursor-pointer flex-col gap-0.5 rounded-[18px] border-2 px-4 py-3.5 text-left text-text ${on ? 'border-brand bg-brand/10' : 'border-line2 bg-card'}`}
       >
         <span className="text-[19px] font-bold">
           <Emoji inline>🐂</Emoji> {l.lot.name}
@@ -133,9 +134,9 @@ export function Campo() {
             <h1 className="big m-0 text-[30px]">Campo</h1>
             <p className="k m-0">Registre o que aconteceu. Vai direto para o histórico da fazenda.</p>
           </div>
-          <button type="button" aria-label="Mudei o gado" onClick={() => open('cattle')} className="flex cursor-pointer flex-col items-center gap-1 rounded-[28px] border-4 border-lime bg-lime/10 py-7 active:scale-[0.98]">
+          <button type="button" aria-label="Mudei o gado" onClick={() => open('cattle')} className="flex cursor-pointer flex-col items-center gap-1 rounded-[28px] border-4 border-brand bg-brand/10 py-7 active:scale-[0.98]">
             <Emoji size="text-6xl">🐮</Emoji>
-            <span className="font-display text-[28px] font-extrabold text-lime">MUDEI O GADO</span>
+            <span className="font-display text-[28px] font-extrabold text-brand">MUDEI O GADO</span>
           </button>
           <button type="button" aria-label="Choveu" onClick={() => open('rain')} className="flex cursor-pointer flex-col items-center gap-1 rounded-[28px] border-4 border-proj bg-proj/10 py-7 active:scale-[0.98]">
             <Emoji size="text-6xl">🌧️</Emoji>
@@ -176,7 +177,7 @@ export function Campo() {
                     if (id !== here) setDestId(id);
                   }}
                   styleOf={(id) =>
-                    id === destId ? { fill: '#C6F24E', text: '#0B120E' } : id === here ? { fill: '#18211C', text: '#9DB0A3', dashed: true } : { fill: '#2F6B4A', text: '#EEF3EC' }
+                    id === destId ? PICK_STYLES.chosen : id === here ? PICK_STYLES.here : PICK_STYLES.other
                   }
                 />
               </div>
@@ -190,7 +191,7 @@ export function Campo() {
                 </p>
               ) : gps.status === 'ok' ? (
                 herePaddock && herePaddock.id !== here ? (
-                  <button type="button" className="min-h-[54px] cursor-pointer rounded-[16px] border-2 border-lime bg-lime/10 px-3 text-[17px] font-bold text-lime" onClick={() => setDestId(herePaddock.id)}>
+                  <button type="button" className="min-h-[54px] cursor-pointer rounded-[16px] border-2 border-brand bg-brand/10 px-3 text-[17px] font-bold text-brand" onClick={() => setDestId(herePaddock.id)}>
                     📍 Você está no {herePaddock.name}. Tocar para escolher
                   </button>
                 ) : (
@@ -212,7 +213,7 @@ export function Campo() {
                       type="button"
                       aria-pressed={p.id === destId}
                       onClick={() => setDestId(p.id)}
-                      className={`min-h-[52px] cursor-pointer rounded-[14px] border-2 px-1 text-[16px] font-bold ${p.id === destId ? 'border-lime bg-lime text-ink' : 'border-line2 bg-card text-text'}`}
+                      className={`min-h-[52px] cursor-pointer rounded-[14px] border-2 px-1 text-[16px] font-bold ${p.id === destId ? 'border-brand bg-brand text-onbrand' : 'border-line2 bg-card text-text'}`}
                     >
                       {p.name}
                     </button>

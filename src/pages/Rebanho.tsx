@@ -66,7 +66,7 @@ export function Rebanho() {
       </div>
 
       <div className="flex flex-wrap gap-3 desk:gap-4">
-        <section aria-label="Rebanho no app" className="min-w-0 flex-[2_1_300px] rounded-card bg-lime p-5 text-ink">
+        <section aria-label="Rebanho no app" className="min-w-0 flex-[2_1_300px] hero p-5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">Rebanho no app</span>
           <p className="m-0 mt-2.5 flex items-baseline gap-2.5">
             <span className="big text-[48px] desk:text-[60px]">{view.lots.length ? nf(t.uaTotal, 0) : '—'}</span>
@@ -182,7 +182,7 @@ function LotCard({ l, where, canEdit, onOpen }: { l: LotView; where: string; can
           <dt className="k text-xs">UA</dt>
         </div>
         <div className="flex min-w-0 flex-col">
-          <dd className={`big m-0 text-[21px] ${l.gmd == null ? 'text-unk' : l.gmd.kgDay < 0 ? 'text-warn' : 'text-lime'}`}>{l.gmd == null ? '—' : gmdText(l.gmd.kgDay)}</dd>
+          <dd className={`big m-0 text-[21px] ${l.gmd == null ? 'text-unk' : l.gmd.kgDay < 0 ? 'text-warn' : 'text-brand'}`}>{l.gmd == null ? '—' : gmdText(l.gmd.kgDay)}</dd>
           <dt className="k text-xs">GMD kg/dia</dt>
         </div>
       </dl>
@@ -190,7 +190,7 @@ function LotCard({ l, where, canEdit, onOpen }: { l: LotView; where: string; can
         <button type="button" className="btn h-auto w-full justify-between gap-3 !rounded-[14px] px-3.5 py-2 text-left" disabled={empty} onClick={() => onOpen('suplemento')}>
           <span className="flex min-w-0 flex-col">
             <span>Suplemento</span>
-            <span className={`text-xs font-normal ${supplText ? 'text-lime' : 'text-muted'}`}>{supplText || 'nenhum registrado'}</span>
+            <span className={`text-xs font-normal ${supplText ? 'text-brand' : 'text-muted'}`}>{supplText || 'nenhum registrado'}</span>
           </span>
           <Icon name="plus" />
         </button>

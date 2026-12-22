@@ -93,7 +93,7 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
   if (done) {
     return (
       <Sheet title="Importar rebanho" onClose={onClose}>
-        <p className="m-0 font-display text-[22px] font-bold text-lime">
+        <p className="m-0 font-display text-[22px] font-bold text-brand">
           {done.imported} {done.imported === 1 ? 'lote importado' : 'lotes importados'}
         </p>
         {done.failed.length ? (
@@ -112,7 +112,7 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
         ) : null}
         {withError ? <p className="k m-0 text-sm">As {withError} linhas com erro ficaram de fora. Corrija na planilha e importe de novo: os lotes que já entraram aparecem como "já existe" e são pulados.</p> : null}
         {undone != null ? (
-          <p className="m-0 text-sm text-lime" role="status">
+          <p className="m-0 text-sm text-brand" role="status">
             Importação desfeita: {undone} {undone === 1 ? 'lote excluído' : 'lotes excluídos'}. Corrija a planilha e importe de novo.
           </p>
         ) : undoing && imported.length ? (
@@ -154,7 +154,7 @@ export function ImportHerdSheet({ onClose }: { onClose: () => void }) {
       {rows.length ? (
         <>
           <p className="m-0 text-sm" aria-live="polite">
-            <strong className="text-lime">{ready.length} {ready.length === 1 ? 'lote pronto' : 'lotes prontos'}</strong>
+            <strong className="text-brand">{ready.length} {ready.length === 1 ? 'lote pronto' : 'lotes prontos'}</strong>
             {ready.length ? ` (${nf(heads)} cabeças)` : ''}
             {withError ? <span className="text-warn"> · {withError} com erro, ficam de fora</span> : null}
           </p>

@@ -33,13 +33,13 @@ export function Result({ emoji, title, text, onAgain }: { emoji: string; title: 
   );
 }
 
-export function BigButton({ children, onClick, disabled, tone = 'lime' }: { children: ReactNode; onClick: () => void; disabled?: boolean; tone?: 'lime' | 'blue' }) {
+export function BigButton({ children, onClick, disabled, tone = 'brand' }: { children: ReactNode; onClick: () => void; disabled?: boolean; tone?: 'brand' | 'blue' }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`mt-1 min-h-[62px] w-full cursor-pointer rounded-[20px] border-0 font-display text-[22px] font-extrabold text-ink disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'blue' ? 'bg-proj' : 'bg-lime'}`}
+      className={`mt-1 min-h-[62px] w-full cursor-pointer rounded-[20px] border-0 font-display text-[22px] font-extrabold text-onbrand disabled:cursor-not-allowed disabled:opacity-40 ${tone === 'blue' ? 'bg-proj' : 'bg-brand'}`}
     >
       {children}
     </button>
@@ -76,7 +76,7 @@ export function WhenPicker({ when, onWhen, otherDay, onOtherDay, today }: { when
             type="button"
             aria-pressed={when === w}
             onClick={() => onWhen(w)}
-            className={`min-h-[54px] cursor-pointer rounded-[16px] border-2 px-1 text-[16px] font-bold ${when === w ? 'border-lime bg-lime text-ink' : 'border-line2 bg-card text-text'}`}
+            className={`min-h-[54px] cursor-pointer rounded-[16px] border-2 px-1 text-[16px] font-bold ${when === w ? 'border-brand bg-brand text-onbrand' : 'border-line2 bg-card text-text'}`}
           >
             {label[w]}
           </button>

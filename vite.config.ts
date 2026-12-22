@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['icons/favicon-64.png', 'marca/*.png'],
       manifest: {
         name: 'PVPro3',
         short_name: 'PVPro3',
@@ -17,8 +17,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0B120E',
-        theme_color: '#0B120E',
+        background_color: '#F7F6F2',
+        theme_color: '#2F4538',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

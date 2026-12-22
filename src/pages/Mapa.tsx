@@ -4,7 +4,7 @@ import { MoveSheet } from '../components/LotSheets';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
 import { differs, type PaddockView, type PeriodView } from '../lib/farm/farmView';
 import { SPECIES } from '../lib/farm/newFarm';
-import { MAP_COLORS, MAP_LEGEND, moduleStyle, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
+import { MAP_COLORS, MAP_LEGEND, MAP_TEXT, moduleStyle, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
 import { nf } from '../lib/format';
 import { pointInPolygon } from '../lib/geo';
 import { formatBr, formatDayMonth, todayLocal } from '../lib/lots/dates';
@@ -101,7 +101,7 @@ export function Mapa() {
           onSelect={(id) => setSelectedId((cur) => (cur === id ? null : id))}
           styleOf={(id) => {
             const p = view.paddockById.get(id);
-            if (!p) return { fill: MAP_COLORS.unknown, text: '#EEF3EC' };
+            if (!p) return { fill: MAP_COLORS.unknown, text: MAP_TEXT };
             return byModule ? moduleStyle(p, fv.moduleOf.get(id)?.color ?? null) : paddockStyle(p);
           }}
         />
@@ -199,7 +199,7 @@ function PaddockCard({ p, fv, canMove, onEdit, onMove }: { p: PaddockView; fv: F
       {occupied ? (
         <>
           <p className="m-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="big text-[38px] text-lime">{nf(p.instantUaHa ?? 0, 2)}</span>
+            <span className="big text-[38px] text-brand">{nf(p.instantUaHa ?? 0, 2)}</span>
             <span className="font-display text-[17px] font-bold">UA/ha</span>
             <span className="k">lotação instantânea · dia {p.dayOfUse} de uso</span>
           </p>
@@ -293,7 +293,7 @@ function PaddockSheet({ p, onClose }: { p: PaddockView; onClose: () => void }) {
         )}
       </Field>
       <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
-        <input type="checkbox" className="h-5 w-5 accent-[#C6F24E]" checked={grazing} onChange={(e) => setGrazing(e.target.checked)} />
+        <input type="checkbox" className="h-5 w-5 accent-brand" checked={grazing} onChange={(e) => setGrazing(e.target.checked)} />
         Área de pastejo (entra na área útil)
       </label>
       <Field label="Última saída de gado antes do app (opcional)" hint="Só vale enquanto não houver saída registrada aqui. Serve para o descanso não começar sem dado.">

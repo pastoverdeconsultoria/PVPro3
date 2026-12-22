@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FarmMap, type MapShape } from '../components/FarmMap';
+import { PICK_STYLES } from '../lib/farm/paddockStyle';
 import { ErrorText, Field, useAction } from '../components/ui';
 import { buildNewFarm, draftCentroid, draftsFromImport, draftTotals, SPECIES, type PaddockDraft } from '../lib/farm/newFarm';
 import { nf } from '../lib/format';
@@ -124,7 +125,7 @@ export default function NovaFazenda() {
           {(id) => (
             <input
               id={id}
-              className="in py-2.5 file:mr-3 file:rounded-full file:border-0 file:bg-lime file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-ink"
+              className="in py-2.5 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-onbrand"
               type="file"
               accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"
               onChange={(e) => void onFile(e)}
@@ -171,8 +172,8 @@ export default function NovaFazenda() {
                 points={points}
                 styleOf={(id) =>
                   drafts[Number(id)]?.grazing
-                    ? { fill: '#2F6B4A', text: '#EEF3EC' }
-                    : { fill: '#18211C', text: '#9DB0A3', dashed: true }
+                    ? PICK_STYLES.other
+                    : PICK_STYLES.here
                 }
               />
             </div>
@@ -226,7 +227,7 @@ export default function NovaFazenda() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
-                    <input type="checkbox" className="h-5 w-5 accent-[#C6F24E]" checked={d.grazing} onChange={(e) => patch(i, { grazing: e.target.checked })} />
+                    <input type="checkbox" className="h-5 w-5 accent-brand" checked={d.grazing} onChange={(e) => patch(i, { grazing: e.target.checked })} />
                     Área de pastejo
                   </label>
                   <button type="button" className="btn px-3 text-[13px]" aria-label={`Deixar ${d.name} de fora`} onClick={() => patch(i, { include: false })}>
@@ -266,7 +267,7 @@ export default function NovaFazenda() {
           <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 desk:grid-cols-4">
             <div>
               <dt className="k text-xs">Área útil (pastejo)</dt>
-              <dd className="big m-0 mt-1 text-[24px] text-lime">{nf(totals.grazingHa, 2)} ha</dd>
+              <dd className="big m-0 mt-1 text-[24px] text-brand">{nf(totals.grazingHa, 2)} ha</dd>
             </div>
             <div>
               <dt className="k text-xs">Área total</dt>

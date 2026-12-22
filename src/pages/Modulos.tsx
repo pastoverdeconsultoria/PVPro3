@@ -71,7 +71,7 @@ export function Modulos() {
               </div>
               <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {m.paddocks.map((p, i) => (
-                  <li key={p.paddock.id} className={`flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-sm ${p.occupants.length ? 'bg-lime text-ink' : 'bg-bg'}`}>
+                  <li key={p.paddock.id} className={`flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-sm ${p.occupants.length ? 'bg-brand text-onbrand' : 'bg-bg'}`}>
                     <span className="min-w-0 truncate">
                       <span className={p.occupants.length ? '' : 'text-muted'}>{i + 1}. </span>
                       <b>{p.paddock.name}</b> · {nf(p.paddock.areaHa, 1)} ha

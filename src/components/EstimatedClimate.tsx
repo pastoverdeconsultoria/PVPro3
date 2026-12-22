@@ -74,7 +74,7 @@ export function EstimatedClimate() {
                   {weekday(date)}, {formatDayMonth(date)}
                 </span>
                 <span className="flex items-baseline gap-3">
-                  <span className={w!.rain >= 0.1 ? 'font-semibold text-lime' : 'text-muted'}>{w!.rain >= 0.1 ? `${nf(w!.rain, 1)} mm` : 'sem chuva'}</span>
+                  <span className={w!.rain >= 0.1 ? 'font-semibold text-brand' : 'text-muted'}>{w!.rain >= 0.1 ? `${nf(w!.rain, 1)} mm` : 'sem chuva'}</span>
                   <span className="k text-xs">
                     {nf(w!.tmin, 0)}° / {nf(w!.tmax, 0)}°
                   </span>
@@ -92,7 +92,7 @@ export function EstimatedClimate() {
         <RainMonthsChart months={months} />
         <RainTotals totals={rainTotals(months, today)} today={today} />
         <p className="k m-0 text-xs">
-          Toque no mês para ver os números. Em mm. Os totais comparam com a normal até a mesma data: o mês corrente entra proporcional aos dias passados. Estimada: ERA5 pelo centroide ({nf(series.lat, 2)}; {nf(series.lon, 2)}), pelo Open-Meteo. Registrada: o que foi lido no pluviômetro. Linha branca: a normal, média dos últimos {HISTORY_YEARS} anos. No cálculo, a chuva registrada entra no lugar da estimada, dia a dia; mês com poucos dias de leitura fica quase todo na estimada.
+          Toque no mês para ver os números. Em mm. Os totais comparam com a normal até a mesma data: o mês corrente entra proporcional aos dias passados. Estimada: ERA5 pelo centroide ({nf(series.lat, 2)}; {nf(series.lon, 2)}), pelo Open-Meteo. Registrada: o que foi lido no pluviômetro. Linha dourada: a normal, média dos últimos {HISTORY_YEARS} anos. No cálculo, a chuva registrada entra no lugar da estimada, dia a dia; mês com poucos dias de leitura fica quase todo na estimada.
         </p>
       </section>
     </>
@@ -119,13 +119,13 @@ function RainTotals({ totals, today }: { totals: { year: RainTotal; last12: Rain
             <dl className="m-0 grid grid-cols-3 gap-2">
               <div className="flex flex-col">
                 <dt className="k text-xs">estimada</dt>
-                <dd className="big m-0 text-[22px] text-ramp-3">
+                <dd className="big m-0 text-[22px] text-ramp-4">
                   {nf(t.estimated, 0)} <span className="text-xs font-normal">mm</span>
                 </dd>
               </div>
               <div className="flex flex-col">
                 <dt className="k text-xs">registrada</dt>
-                <dd className={`big m-0 text-[22px] ${used == null ? 'text-unk' : 'text-lime'}`}>
+                <dd className={`big m-0 text-[22px] ${used == null ? 'text-unk' : 'text-brand'}`}>
                   {used == null ? '—' : (
                     <>
                       {nf(used, 0)} <span className="text-xs font-normal">mm</span>

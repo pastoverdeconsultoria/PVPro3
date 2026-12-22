@@ -210,3 +210,11 @@ Vêm da leitura do código, sem execução.
 3. **Dois lotes no mesmo piquete:** `lastOcc` segue só o lote que saiu por último, e a ocorrida do piquete em descanso sai subestimada. `padState` (ocupado) e `padYear` somam todos.
 4. **Período de pastejo é do lote ou do piquete?** Se o lote A sai e o B entra no mesmo dia, o simulador trata como dois períodos e mostra só o do B.
 5. **Projeção no celular (390 px):** a tabela "Mês a mês" corta depois de PPR; a coluna Observação da dose de N corta o texto; a coluna "Falta" é média da fazenda e a dose de N soma o déficit por módulo, então aparecem linhas com falta "—" e dose maior que zero.
+
+## Identidade visual da Pasto Verde (21 dez 2026)
+
+O Lucas viu num grupo de pecuária um app com paleta muito parecida (escuro com verde-limão) e pediu a identidade da marca dele. Viu a simulação das duas versões, aprovou a clara e recusou a escura com dourado ("tom de terra"). Pedido: "atualiza só o branco por enquanto".
+
+- Só aparência: nenhum cálculo, banco ou texto de regra mudou. O token `lime` virou `brand` e `ink` virou `onbrand`.
+- Junto: botões de zoom saíram de cima do mapa (cobriam piquete no celular) e a seta do aviso do Painel deixou de encolher.
+- O PDF da projeção ganhou as cores da marca; o layout completo dele está no branch `fix/fator-hidrico-real`, ainda não publicado.

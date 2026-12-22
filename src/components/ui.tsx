@@ -40,7 +40,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 desk:items-center desk:p-6"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-text/60 desk:items-center desk:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -95,8 +95,8 @@ export function Actions({ children }: { children: ReactNode }) {
 }
 
 /** Rótulo e valor empilhados, para os números dos cartões. */
-export function Stat({ label, value, unit, tone }: { label: string; value: string; unit?: string; tone?: 'lime' | 'warn' | 'unk' }) {
-  const color = tone === 'lime' ? 'text-lime' : tone === 'warn' ? 'text-warn' : tone === 'unk' ? 'text-unk' : '';
+export function Stat({ label, value, unit, tone }: { label: string; value: string; unit?: string; tone?: 'brand' | 'warn' | 'unk' }) {
+  const color = tone === 'brand' ? 'text-brand' : tone === 'warn' ? 'text-warn' : tone === 'unk' ? 'text-unk' : '';
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className={`big text-[22px] ${color}`}>{value}</span>

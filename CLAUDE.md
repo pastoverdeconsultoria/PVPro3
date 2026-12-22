@@ -61,7 +61,7 @@ Antes de dar por pronto: `npm test` e `npm run build` verdes, e tela conferida e
 2. Mover lote grava saída e entrada **numa transação só, com `seq` crescente** (saída antes). Ordem por `data, seq`, data pura sem horário, `seq` do servidor.
 3. Entrada retroativa não passa na frente de uma saída posterior. Reafirmar entrada onde o lote já está grava só a entrada (saída+entrada no mesmo piquete partiria a estadia e contaria o gado duas vezes).
 4. Apagar a última pesagem devolve o peso da anterior; sem pesagem, vale o peso do cadastro.
-5. **GMD é uma conta só**, num módulo só, lida por todas as telas. Compara os dois últimos **dias** com pesagem (vale a mais recente do dia). Duas pesagens no mesmo dia: GMD nulo, nunca divisão por zero. **GMD é essencial e inegociável.** Usa só pesagens; o peso do cadastro só conta se marcado como peso de balança.
+5. **GMD é uma conta só**, num módulo só, lida por todas as telas. Compara os dois últimos **dias** com pesagem (vale a mais recente do dia). Duas pesagens no mesmo dia: GMD nulo, nunca divisão por zero. **GMD é essencial e inegociável.** Desconta a mistura de animais que entram ou saem entre as pesagens (`weighIntervals`, a mesma base da produção em @); sem movimento é a diferença das médias ÷ dias. Usa só pesagens; o peso do cadastro só conta se marcado como peso de balança.
 6. O PostgREST corta em **1000 linhas** sem avisar: paginar com ordem estável por `data, id`.
 7. Piquete não fica ocupado por lote que não existe mais.
 8. Apagar é suave (`deleted_at`).
@@ -105,9 +105,17 @@ eficiência de pastejo = 50%
 - **Dose de N**: `need = meta × 11,25 / eficiência`; déficit = need − P; `kg N/ha = déficit × dias / (RN × FH)`. Sem dose quando FH < 0,5 (a tela explica). Aviso de teto quando a meta passa de M 250.
 - Alerta no Painel quando a lotação atual passa 5% da capacidade do mês.
 - **Não há "seca = 50%" no cálculo** e o número não aparece na tela. A seca sai de PPR e FH.
+- **Cabeças por mês** (`headsPlan`): capacidade do pasto como está ÷ UA de pasto por cabeça de hoje. Usa o peso e o suplemento de hoje, e a tela diz isso. Os meses não se somam.
 - PDF da projeção gerado no aparelho (jsPDF + autotable sob demanda, no precache): `src/lib/report/projectionPdf.ts`, na identidade da marca; `pdfText` troca −, →, ≥ (fonte WinAnsi).
 - **Não validado com fazenda real**: M calibrado, eficiência 50%, CAD 75 mm, consumo 2,5%. Não vender como validado.
 - O PV Pro tem outra implementação de Martha Jr. **Não é o mesmo modelo**; aqui vale esta.
+
+## Produção, relatório e planilhas
+
+- **Produção** (`src/lib/calc/production.ts`): só ganho medido entre duas balanças, dividido por igual pelos dias e pelo piquete onde o lote estava. Lote sem duas pesagens fica fora, e a tela diz quais. @ com 50% de rendimento (`CARCASS_YIELD`).
+- **Peso na saída** (`weightKg` em `animais_saida`): opcional, some na morte. Não muda o peso médio do lote; entra na venda em @ e no ganho.
+- **Relatório do mês** (`monthly.ts` calcula, `monthlyPdf.ts` desenha) e PDF da projeção usam as peças de `src/lib/report/pdfKit.ts` (faixa, logo, rodapé).
+- **Planilhas** (`csv.ts`): `;`, vírgula decimal, UTF-8 com marca, texto que começa com `= + - @` leva apóstrofo. O app não lê de volta: não é backup.
 
 ## Arquitetura
 
@@ -143,11 +151,12 @@ eficiência de pastejo = 50%
 - Títulos de página em Georgia (`font-title`; no Android, Gelasio, que vai no pacote). Números e corpo em Inter, tabulares.
 - Logo em `public/marca/` (branco com transparência, só sobre o verde) e `src/components/Brand.tsx`.
 
-- Mapa: cor do módulo; piquete **ocupado = tom mais escuro da mesma cor + símbolo do boi**; sem módulo em cinza. Seletor "Cor por: Módulo | Descanso" (`src/lib/farm/paddockStyle.ts`).
+- Mapa: cor do módulo; piquete **ocupado = tom mais escuro da mesma cor + símbolo do boi**; sem módulo em cinza. Seletor "Cor por: Módulo | Descanso" (`src/lib/farm/paddockStyle.ts`), com faixas de descanso 0–9, 10–19, 20–29 e 30+ dias.
+- **Fila de trocas** (`moveQueue`): move todos os lotes do piquete (dá para desmarcar quem fica), pula piquete ocupado, não repete destino e avisa descanso abaixo de 30 dias (`REST_TARGET_DAYS`).
 - Gráficos em SVG na largura real (`ResizeObserver`), fonte 12 px.
 - Seis áreas: Painel, Mapa, Módulos, Rebanho, Clima, Análise (Histórico | Projeção). Capturas do simulador em `reference/telas/`.
 
-## Estado atual (17 dez 2026)
+## Estado atual (21 dez 2026)
 
 Etapas 1 a 4 do roteiro feitas e testadas. Etapa 5 (teste com um cliente por 60 a 90 dias) não começou.
 
@@ -167,7 +176,7 @@ Ainda não existe: reimportar KML ou redesenhar piquete, excluir fazenda (o banc
 2. Consumo de 2,5% do PV igual para todas as categorias.
 3. Dose de N não considera temperatura nem tem teto ou custo.
 4. ERA5 fica ~17% acima do pluviômetro de referência: a capacidade ainda pode estar alta. Correção pela ANA avaliada, não feita (ver histórico).
-5. Propostas da revisão da projeção, na ordem: capacidade em cabeças por mês (quantas tirar e até quando); testar nos anos reais; dose de N com custo; trocar M calibrado por "aproveitamento" (praticado ÷ projetado); guardar a projeção de cada mês para medir o erro; balanço de estoque forrageiro.
+5. Propostas da revisão da projeção, na ordem: testar nos anos reais; dose de N com custo; trocar M calibrado por "aproveitamento" (praticado ÷ projetado); guardar a projeção de cada mês para medir o erro; balanço de estoque forrageiro.
 6. O servidor não refaz as regras do histórico do lote (confia na conferência do app). O link do caderno é o segredo.
 
 ## Decisões que o Lucas pode rever
@@ -178,6 +187,7 @@ Tomadas pelo Claude, por delegação ou na implementação:
 - Global da fazenda usa só gado em piquete de pastejo. Lotação por módulo na Análise usa a composição de hoje. Ranking usa lotação de pasto quando houve suplemento. Com menos de 1 ano de registro, a "anual" é a do período registrado (a tela avisa).
 - Quantis 20/50/80% e 10 anos nos cenários de chuva; FH linear, ET0 FAO-56 e balanço diário (o Lucas tinha pedido o mensal; o diário não perde as pancadas).
 - Caderno: chuva em tabela própria com várias leituras por dia; link trocável; fuso America/Bahia; relato com mais de 120 dias recusado; máximo de 500 relatos novos por fazenda.
+- Meta de 30 dias de descanso, igual para todos os capins e épocas; rendimento de carcaça de 50%; GMD que desconta a mistura de animais (21 dez).
 - Grupo de importação de lotes deduzido de `created_at` (até 2 min entre lotes).
 - Incluídos sem pedido: aviso de pesagem com mais de 45 dias; limpeza do nome do piquete que traz a área; módulo criado com o grupo da mesma pasta ou letra; GPS no mapa e no caderno.
 

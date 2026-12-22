@@ -25,6 +25,7 @@ function report(over: Partial<ProjectionReport> = {}): ProjectionReport {
     chart: Array.from({ length: 23 }, (_, i) => ({ label: MONTHS[(i + 1) % 12], observed: i <= 11 ? 0.6 + i * 0.02 : null, values: [v(0.8), v(2.1)] })),
     hasObserved: true,
     sources: 'Fontes: ERA5 pelo Open-Meteo no centroide.',
+    heads: { now: 900, text: 'Primeiro mês em que falta pasto: jan.', months: MONTHS.map((label, i) => ({ label, fits: 1000 - i * 50, balance: 100 - i * 50 })) },
     plan: { target: 1.5, totalKg: 12_000, totalHa: 80, rows: [{ label: 'dez', capacity: 0.8, lack: 0.7, kgNHa: 40, note: '' }, { label: 'jan', capacity: 1.6, lack: 0, kgNHa: 0, note: 'meta acima do teto físico' }] },
     units: [{ name: 'Módulo 1', color: '#5DB383', line1: '120,0 ha · Tb 15,5 °C', line2: 'Sem calibração: precisa de 6 meses.' }],
     disclaimer: 'Hipótese, ainda não validada com fazenda real.',
@@ -45,6 +46,9 @@ describe('PDF da projeção', () => {
     }
     // O mês sem temperatura sai com traço, e o saldo negativo com hífen comum (a fonte não tem o sinal de menos).
     expect(out).toContain('-0,10');
+    expect(out).toContain('Quantas cabeças cabem');
+    expect(out).toContain('-450');
+    expect(raw(report({ heads: null }))).not.toContain('Quantas cabeças cabem');
   });
 
   it('sem meta de N e sem lotação, o relatório sai sem a tabela da dose, sem o aviso e sem esses itens na legenda', () => {

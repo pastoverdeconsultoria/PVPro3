@@ -272,8 +272,10 @@ export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView
         const w = weight.trim() ? parseNum(weight) : undefined;
         return run(() => addEvent(lot.lot.id, { type: 'animais_entrada', date, heads: parseNum(heads), ...(w === undefined ? {} : { weightKg: w }), ...(reason ? { reason } : {}) }), onClose);
       }
-      case 'saida':
-        return run(() => addEvent(lot.lot.id, { type: 'animais_saida', date, heads: parseNum(heads), ...(reason ? { reason } : {}) }), onClose);
+      case 'saida': {
+        const w = weight.trim() && reason !== 'morte' ? parseNum(weight) : undefined;
+        return run(() => addEvent(lot.lot.id, { type: 'animais_saida', date, heads: parseNum(heads), ...(w === undefined ? {} : { weightKg: w }), ...(reason ? { reason } : {}) }), onClose);
+      }
       case 'transferir':
         return run(() => transferAnimals(lot.lot.id, toLot, parseNum(heads), date), onClose);
       case 'categoria':
@@ -302,6 +304,7 @@ export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView
               onClick={() => {
                 setKind(k);
                 setReason('');
+                setWeight('');
                 setError(null);
               }}
             >
@@ -321,6 +324,10 @@ export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView
               </Field>
               {kind === 'entrada' ? (
                 <Field label="Peso médio delas (kg)" hint="Em branco: entram com o peso médio do lote.">
+                  {(id) => <input id={id} className="in" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />}
+                </Field>
+              ) : reason !== 'morte' ? (
+                <Field label="Peso médio de quem sai (kg)" hint="Se passou na balança. Entra na produção em @.">
                   {(id) => <input id={id} className="in" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />}
                 </Field>
               ) : null}

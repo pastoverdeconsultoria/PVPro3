@@ -8,7 +8,7 @@ import { dayAt, HISTORY_YEARS, seriesEnd, type ClimateSeries, type DayWeather } 
 //   Substitui o Hargreaves-Samani, que só usa temperatura.
 // - Balanço DIÁRIO do solo, com o corte de evapotranspiração da FAO-56 (a planta
 //   tira água sem restrição até gastar metade da CAD). Testado contra o mensal de
-//   Thornthwaite-Mather pedido: com o clima real de Gongogi o diário dá FH de
+//   Thornthwaite-Mather pedido: com o clima real do sul da Bahia o diário dá FH de
 //   julho 0,71 e o mensal 0,65; o mensal espalha a chuva pelo mês e perde as
 //   pancadas que de fato molham o solo.
 // - FH = ETR/ETP, entre 0 e 1. Acabou o degrau "1 se ETR/ETM ≥ 0,5", que deixava

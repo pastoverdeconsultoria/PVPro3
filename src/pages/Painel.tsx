@@ -115,7 +115,7 @@ export function Painel() {
                   {q.skipped.length ? <span className="text-[13px] text-muted">Pela ordem seria {q.skipped[0].paddock.name}, que está ocupado.</span> : null}
                   {q.shortRest ? (
                     <span className="text-[13px] text-warn">
-                      Abaixo de {REST_TARGET_DAYS} dias.{q.better ? ` Mais descansado: ${q.better.paddock.paddock.name}, com ${q.better.restAtEntry} d.` : ' É o mais descansado do módulo.'}
+                      Abaixo de {REST_TARGET_DAYS} dias.{q.better ? ` Mais descansado: ${q.better.paddock.paddock.name}, com ${q.better.restAtEntry} d.` : ' Nenhum outro livre no módulo tem mais descanso registrado.'}
                     </span>
                   ) : null}
                 </span>

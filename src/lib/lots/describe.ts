@@ -29,7 +29,7 @@ export function describeEvent(e: LotEvent, paddockName: (id: string) => string):
       return `Entrada de ${heads(e.heads)}${e.weightKg != null ? ` com ${kg(e.weightKg)}` : ''}${why(e.reason)}`;
     case 'animais_saida':
     case 'transf_out':
-      return `Saída de ${heads(e.heads)}${why(e.reason)}`;
+      return `Saída de ${heads(e.heads)}${e.weightKg != null ? ` com ${kg(e.weightKg)}` : ''}${why(e.reason)}`;
     case 'pesagem':
       return `Pesagem: ${kg(e.weightKg)}`;
     case 'categoria':

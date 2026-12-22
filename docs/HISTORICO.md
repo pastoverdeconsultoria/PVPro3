@@ -217,7 +217,7 @@ O Lucas viu num grupo de pecuária um app com paleta muito parecida (escuro com 
 
 - Só aparência: nenhum cálculo, banco ou texto de regra mudou. O token `lime` virou `brand` e `ink` virou `onbrand`.
 - Junto: botões de zoom saíram de cima do mapa (cobriam piquete no celular) e a seta do aviso do Painel deixou de encolher.
-- O PDF da projeção ganhou as cores da marca; o layout completo dele está no branch `fix/fator-hidrico-real`, ainda não publicado.
+- O PDF da projeção ganhou as cores da marca.
 
 ## Fator hídrico real (feito em 3 dez, publicado em 21 dez 2026)
 
@@ -232,3 +232,14 @@ Pedido do Lucas a partir de uma fazenda no sul da Bahia: o pior mês saía julho
 Resultado naquela fazenda (sem adubação, M 40, Tb 16,5): média 0,79 UA/ha (era 1,08), pior mês agosto 0,41 (era julho 0,75). A seca sustenta ~37% das águas; a experiência do Lucas era ~50%. **Não validado**: CAD de 75 mm, Kc 1, FH linear e a chuva do ERA5 (~17% acima do pluviômetro da ANA em 2016–2025).
 
 Correção da chuva pela ANA (avaliada, não feita): o `ServiceANA.asmx` responde sem cadastro e aceita chamada do navegador, então dá para buscar do aparelho, sem servidor e sem tabela nova. A série às vezes estoura o tempo do servidor da ANA e responde na segunda tentativa.
+
+## Manejo, produção e relatórios (21 dez 2026)
+
+Pedido do Lucas depois da revisão do app: "Faça tudo que achar melhor". Sem mudança no banco.
+
+- **Fila de trocas:** com dois lotes no piquete, o botão movia só o primeiro e o segundo sumia da fila; com o próximo piquete ocupado, o módulo inteiro sumia. Os dois corrigidos.
+- **Descanso:** o mapa parava de diferenciar cedo; agora vai até 30 dias, e a fila avisa quando o destino descansou menos.
+- **Chuva:** apagar pede confirmação e dá para desfazer.
+- **GMD:** era a diferença de duas médias. Animal leve entrando no lote fazia o GMD cair sem ninguém emagrecer. Agora desconta a mistura; **lotes com movimento entre pesagens mudam de número**.
+- **Novos:** peso na venda, produção em @/ha, cabeças que cabem por mês, relatório mensal em PDF, planilhas em CSV.
+- Não testado em Android real nem com fazenda real.

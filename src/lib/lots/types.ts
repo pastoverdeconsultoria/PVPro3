@@ -24,7 +24,12 @@ interface EventBase {
 export type LotEvent =
   | (EventBase & { type: 'inicio'; heads: number; weightKg: number; category: string })
   | (EventBase & { type: 'animais_entrada' | 'transf_in'; heads: number; weightKg?: number; reason?: string })
-  | (EventBase & { type: 'animais_saida' | 'transf_out'; heads: number; reason?: string })
+  /**
+   * `weightKg` na saída é o peso médio de quem SAIU (venda). Não mexe no peso do
+   * lote: a balança da venda é de hoje e o peso do lote pode ser antigo, então
+   * descontar um do outro inventaria um lote leve. Serve à produção em @.
+   */
+  | (EventBase & { type: 'animais_saida' | 'transf_out'; heads: number; weightKg?: number; reason?: string })
   | (EventBase & { type: 'pesagem'; weightKg: number; headsWeighed?: number })
   | (EventBase & { type: 'categoria'; category: string })
   | (EventBase & { type: 'suplemento'; pctPv: number })

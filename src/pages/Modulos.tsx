@@ -62,7 +62,6 @@ export function Modulos() {
                     {CONDITION_LABEL[m.module.condition]} · M de referência {nf(m.module.mRef, 0)}
                     {m.module.plannedLotId ? ` · lote planejado: ${fv.lotName(m.module.plannedLotId)}` : ''}
                   </span>
-                  <PlannedRest m={m} />
                 </div>
                 {canEdit ? (
                   <button type="button" className="btn shrink-0 px-3.5 text-[13px]" onClick={() => setEditing(m)}>
@@ -70,6 +69,7 @@ export function Modulos() {
                   </button>
                 ) : null}
               </div>
+              <PlannedRest m={m} />
               <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {m.paddocks.map((p, i) => (
                   <li key={p.paddock.id} className={`flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-sm ${p.occupants.length ? 'bg-brand text-onbrand' : 'bg-bg'}`}>
@@ -150,9 +150,9 @@ function PlannedRest({ m }: { m: ModuleView }) {
   const days = m.module.occupationDays;
   const needed = Math.ceil(REST_TARGET_DAYS / days) + 1;
   return (
-    <span className={`text-[13px] ${short ? 'text-warn' : 'text-muted'}`}>
+    <p className={`m-0 text-[13px] ${short ? 'text-warn' : 'text-muted'}`}>
       Descanso no plano: {rest} dias ({m.paddocks.length - 1} × {days}){short ? `. Para ${REST_TARGET_DAYS} dias com ${days} de ocupação, seriam ${needed} piquetes.` : ''}
-    </span>
+    </p>
   );
 }
 

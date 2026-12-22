@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
-import { averageOver, capacityOf, nitrogenPlan, PROJECTION, projectScope, wetSeason, type ProjScope, type ProjSeries } from '../lib/calc/projection';
+import { averageOver, capacityOf, headsPlan, nitrogenPlan, PROJECTION, projectScope, wetSeason, type HeadsPlan, type ProjScope, type ProjSeries } from '../lib/calc/projection';
 import { HISTORY_YEARS } from '../lib/climate/openMeteo';
 import { CAD_MM, HORIZON } from '../lib/climate/water';
 import { CONDITION_LABEL } from '../lib/farm/modules';
@@ -26,6 +26,15 @@ const fmt = (v: number, digits = 2) => (Number.isFinite(v) ? nf(v, digits) : '�
 const MONTH_SHORT = Array.from({ length: 12 }, (_, m) => monthLabel(`2000-${String(m + 1).padStart(2, '0')}`).slice(0, 3));
 /** 'nov a abr' */
 const seasonLabel = (months: number[]) => `${MONTH_SHORT[months[0]]} a ${MONTH_SHORT[months[months.length - 1]]}`;
+
+const HEADS_NOTE = 'Contado em animais com o peso e o suplemento de hoje: se ganharem peso, cabem menos. Os meses não se somam: quem sai num mês não precisa sair de novo no outro.';
+
+/** A conta em uma frase: quando começa a faltar e quantas tirar até o pior mês. */
+function headsText(h: HeadsPlan, label: (m: HeadsPlan['rows'][number]['month']) => string): string {
+  if (!h.firstShort || !h.worst) return `O pasto sustenta as ${nf(h.heads)} cabeças de hoje nos 12 meses, no cenário normal.`;
+  const first = `Falta pasto já em ${label(h.firstShort.month)}: sobram ${nf(-h.firstShort.balance)} cabeças.`;
+  return h.worst.k === h.firstShort.k ? first : `${first} No pior mês, ${label(h.worst.month)}, sobram ${nf(-h.worst.balance)}.`;
+}
 
 function Swatch({ color }: { color: string }) {
   return <i aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />;
@@ -108,6 +117,7 @@ export function Projecao() {
   const asIsText = !two ? 'pelo M calibrado' : asIs.size > 1 ? 'com cada módulo na condição marcada' : asIs.has('adubada') ? 'como pasto adubado' : 'como pasto sem adubação';
   const hasObserved = chartKs.some((k) => k <= 0 && (sc.observed.get(k) ?? 0) > 0);
   const missing = future.filter((k) => Number.isNaN(sc.months.get(k)?.FH ?? Number.NaN));
+  const herd = headsPlan(sc);
   const anyCalibrated = model.units.some((u) => u.mCalibrated != null);
 
   const targetValue = target.trim() ? parseNum(target) : sc.current;
@@ -152,6 +162,9 @@ export function Projecao() {
       observed: k <= 0 ? (sc.observed.get(k) ?? 0) : null,
       values: sc.series.map((s) => range(s, k)),
     })),
+    heads: herd
+      ? { now: herd.heads, text: `${headsText(herd, (m) => shortMonth(m, year))} ${HEADS_NOTE}`, months: herd.rows.map((h) => ({ label: shortMonth(h.month, year), fits: h.fits, balance: h.balance })) }
+      : null,
     plan:
       targetValue > 0
         ? {
@@ -348,6 +361,34 @@ export function Projecao() {
         <p className="err" role="alert">
           <b>Mantida a lotação de hoje, o pasto não sustenta em {worstLabel}.</b> Contando {asIsText}, sobram {nf(excessUa, 0)} UA: vender, suplementar, diferir ou adubar.
         </p>
+      ) : null}
+
+      {herd ? (
+        <section className="card flex flex-col gap-3" aria-label="Quantas cabeças cabem">
+          <h2 className="h2">Quantas cabeças cabem</h2>
+          <p className={`m-0 text-sm ${herd.firstShort ? 'text-warn' : ''}`}>
+            <b>{headsText(herd, (m) => shortMonth(m, year))}</b>
+          </p>
+          <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0 min-[520px]:grid-cols-4 desk:grid-cols-6">
+            {herd.rows.map((h) => (
+              <li key={h.k} className="flex min-w-0 flex-col rounded-[12px] bg-bg px-2.5 py-2">
+                <span className="k text-xs">{shortMonth(h.month, year)}</span>
+                <span className="big text-[20px]">{fmt(h.fits, 0)}</span>
+                {Number.isFinite(h.balance) ? (
+                  <span className={`text-[12px] font-semibold ${h.balance < 0 ? 'text-warn' : 'text-brand'}`}>
+                    {h.balance < 0 ? `sobram ${nf(-h.balance)}` : `folga ${nf(h.balance)}`}
+                  </span>
+                ) : (
+                  <span className="text-[12px] text-warn">sem dados</span>
+                )}
+                <span className="k text-[11px]">seco: {fmt(h.fitsDry, 0)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="k m-0 text-xs">
+            Hoje são {nf(herd.heads)} cabeças nos piquetes, {asIsText}. {HEADS_NOTE}
+          </p>
+        </section>
       ) : null}
 
       <section className="card flex flex-col gap-3" aria-label="Ocorrido e projetado">

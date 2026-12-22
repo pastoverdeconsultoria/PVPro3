@@ -101,13 +101,12 @@ export function rowToEvent(r: Row): LotEvent {
     case 'inicio':
       return { ...base, type: 'inicio', heads: num(r.heads), weightKg: num(r.weight_kg), category: r.category };
     case 'animais_entrada':
-    case 'transf_in': {
+    case 'transf_in':
+    case 'animais_saida':
+    case 'transf_out': {
       const w = numOrNull(r.weight_kg);
       return { ...base, type: r.type, heads: num(r.heads), ...(w == null ? {} : { weightKg: w }), ...reason };
     }
-    case 'animais_saida':
-    case 'transf_out':
-      return { ...base, type: r.type, heads: num(r.heads), ...reason };
     case 'pesagem': {
       const hw = numOrNull(r.heads_weighed);
       return { ...base, type: 'pesagem', weightKg: num(r.weight_kg), ...(hw == null ? {} : { headsWeighed: hw }) };

@@ -368,6 +368,57 @@ export function projectScope(model: ProjModel, scope: string): ProjScope | null 
   return { name: scope === 'farm' ? 'Fazenda' : units[0].name, areaHa, units, current: weighted((u) => u.current), observed, capacity, series, ppr, months: model.climate[1] };
 }
 
+export interface HeadsRow {
+  k: number;
+  month: MonthClimate;
+  /** Cabeças que o pasto sustenta no mês, com o peso e o suplemento de hoje. NaN sem dado de clima. */
+  fits: number;
+  /** O mesmo no cenário seco. */
+  fitsDry: number;
+  /** Cabem menos as que há hoje. Negativo: sobram animais. */
+  balance: number;
+}
+
+export interface HeadsPlan {
+  /** Cabeças nos piquetes de pastejo do escopo hoje. */
+  heads: number;
+  /** UA de pasto por cabeça, do gado que está lá. */
+  uapPerHead: number;
+  rows: HeadsRow[];
+  /** Primeiro mês em que falta pasto e o mês em que mais falta. */
+  firstShort: HeadsRow | null;
+  worst: HeadsRow | null;
+}
+
+/**
+ * A capacidade em cabeças: quantos animais como os de hoje cabem em cada mês, e
+ * quantos sobram. Usa o pasto como está marcado em cada módulo. Null sem gado.
+ * Conta com o peso de hoje: se o gado ganhar peso, cabem menos.
+ */
+export function headsPlan(sc: ProjScope): HeadsPlan | null {
+  const occupants = sc.units.flatMap((u) => u.paddocks.flatMap((p) => p.occupants));
+  const heads = occupants.reduce((s, l) => s + l.heads, 0);
+  const uap = occupants.reduce((s, l) => s + l.uap, 0);
+  if (!heads || !(uap > 0)) return null;
+  const uapPerHead = uap / heads;
+  const fit = (ua: number) => Math.floor((ua * sc.areaHa) / uapPerHead + 1e-6);
+  const rows: HeadsRow[] = [];
+  for (let k = 0; k <= HORIZON; k++) {
+    const month = sc.months.get(k);
+    if (!month) continue;
+    const fits = fit(sc.capacity[1].get(k) ?? Number.NaN);
+    rows.push({ k, month, fits, fitsDry: fit(sc.capacity[0].get(k) ?? Number.NaN), balance: fits - heads });
+  }
+  const short = rows.filter((r) => r.balance < 0);
+  return {
+    heads,
+    uapPerHead,
+    rows,
+    firstShort: short[0] ?? null,
+    worst: short.length ? short.reduce((a, r) => (r.balance < a.balance ? r : a)) : null,
+  };
+}
+
 export interface NitrogenRow {
   k: number;
   month: MonthClimate;

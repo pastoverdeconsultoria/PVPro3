@@ -4,6 +4,8 @@ import { differs } from '../lib/farm/farmView';
 import { monthLabel } from '../lib/farm/rain';
 import { nf } from '../lib/format';
 import { formatBr } from '../lib/lots/dates';
+import { ProductionCard } from '../components/ProductionCard';
+import { ReportsCard } from '../components/ReportsCard';
 import { useFarmView } from '../state/AppContext';
 import { Projecao } from './Projecao';
 
@@ -117,6 +119,10 @@ function Historico() {
           O registro tem {a.days} {a.days === 1 ? 'dia' : 'dias'}. A lotação anual só fecha com um ano de movimentações; até lá, o número acima é a lotação do período registrado, que começa na primeira entrada de gado.
         </p>
       ) : null}
+
+      <ReportsCard fv={fv} />
+
+      <ProductionCard fv={fv} from={a.from} to={a.to} />
 
       <section className="card flex flex-col gap-3" aria-label="Lotação global por mês">
         <h2 className="h2">Lotação global por mês</h2>

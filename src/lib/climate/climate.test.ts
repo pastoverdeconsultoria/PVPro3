@@ -368,7 +368,7 @@ describe('projeção de capacidade de suporte', () => {
   });
 
   it('águas são os seis meses seguidos de maior chuva normal; médias só com meses que têm dado', () => {
-    // Normal de Gongogi pelo ERA5 (2016 a 2026), jan a dez.
+    // Normal de um ponto no sul da Bahia pelo ERA5 (2016 a 2026), jan a dez.
     expect(wetSeason([91, 96, 117, 103, 65, 48, 52, 50, 44, 69, 128, 110])).toEqual([10, 11, 0, 1, 2, 3]);
     expect(wetSeason([91, null, 117, 103, 65, 48, 52, 50, 44, 69, 128, 110])).toBeNull();
     expect(averageOver([{ v: 1, days: 30 }, { v: 2, days: 10 }, { v: Number.NaN, days: 31 }])).toBeCloseTo(1.25, 10);

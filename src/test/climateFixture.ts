@@ -42,7 +42,8 @@ export function fakeClimateApi(): ClimateApi & { calls: number; fail: boolean } 
     async fetch(lat: number, lon: number, today: IsoDate) {
       api.calls += 1;
       if (api.fail) throw new Error('sem sinal');
-      return syntheticClimate(today, Math.round(lat * 100) / 100, Math.round(lon * 100) / 100);
+      // Carimbo da hora real, como na fonte de verdade: com hora fixa, a cópia nascia vencida conforme a hora do teste.
+      return { ...syntheticClimate(today, Math.round(lat * 100) / 100, Math.round(lon * 100) / 100), fetchedAt: new Date().toISOString() };
     },
   };
   return api;

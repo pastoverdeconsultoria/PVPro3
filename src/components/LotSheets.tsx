@@ -327,7 +327,7 @@ export function ChangeSheet({ lot, supplement = false, onClose }: { lot: LotView
                   {(id) => <input id={id} className="in" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />}
                 </Field>
               ) : reason !== 'morte' ? (
-                <Field label="Peso médio de quem sai (kg)" hint="Se passou na balança. Entra na produção em @.">
+                <Field label="Peso médio (kg)" hint="De quem sai, se passou na balança. Entra na produção em @.">
                   {(id) => <input id={id} className="in" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />}
                 </Field>
               ) : null}

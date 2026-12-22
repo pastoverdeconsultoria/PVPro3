@@ -63,10 +63,10 @@ describe('peso na venda', () => {
     const sheet = await screen.findByRole('dialog');
     await user.click(within(sheet).getByRole('button', { name: /sa[ií]/i }));
     await user.selectOptions(within(sheet).getByLabelText('Motivo'), 'morte');
-    expect(within(sheet).queryByLabelText(/Peso médio de quem sai/)).toBeNull();
+    expect(within(sheet).queryByLabelText(/Peso médio/)).toBeNull();
     await user.selectOptions(within(sheet).getByLabelText('Motivo'), 'venda');
     await user.type(within(sheet).getByLabelText('Cabeças que saem'), '20');
-    await user.type(within(sheet).getByLabelText(/Peso médio de quem sai/), '480');
+    await user.type(within(sheet).getByLabelText(/Peso médio/), '480');
     await user.click(within(sheet).getByRole('button', { name: /salvar|registrar|gravar/i }));
     await waitFor(() => expect(s().data!.events.some((e) => e.type === 'animais_saida' && e.weightKg === 480 && e.heads === 20)).toBe(true));
   });

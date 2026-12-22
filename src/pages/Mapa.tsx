@@ -142,8 +142,8 @@ export function Mapa() {
             <tbody>
               {view.paddocks.map((p) => (
                 <tr key={p.paddock.id} className="border-t border-line">
-                  <td className="py-2 pr-3">
-                    <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-text underline decoration-line2 underline-offset-4" onClick={() => setSelectedId(p.paddock.id)}>
+                  <td className="pr-3">
+                    <button type="button" className="min-h-[44px] cursor-pointer border-0 bg-transparent p-0 text-left text-text underline decoration-line2 underline-offset-4" onClick={() => setSelectedId(p.paddock.id)}>
                       {p.paddock.name}
                     </button>
                   </td>

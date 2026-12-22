@@ -307,7 +307,12 @@ describe('consultor', () => {
 
     const lista = screen.getByRole('region', { name: 'Leituras por dia' });
     expect(within(lista).getByText('15,5 mm')).toBeTruthy();
+    // Um toque só pergunta; o segundo apaga; e dá para desfazer.
     await user.click(within(lista).getByRole('button', { name: /Apagar leitura de 3,5 mm/ }));
+    expect(rainOn(s().data!.rain, today())).toBe(15.5);
+    await user.click(within(lista).getByRole('button', { name: /Confirmar: apagar 3,5 mm/ }));
     await waitFor(() => expect(rainOn(s().data!.rain, today())).toBe(12));
+    await user.click(within(lista).getByRole('button', { name: 'Desfazer' }));
+    await waitFor(() => expect(rainOn(s().data!.rain, today())).toBe(15.5));
   });
 });

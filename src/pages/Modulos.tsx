@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
 import type { Module, ModuleCondition } from '../data/types';
 import { paddockStatusText } from '../lib/farm/paddockStyle';
-import { compositionVersions, CONDITION_LABEL, M_REF, MODULE_COLORS, type ModuleView } from '../lib/farm/modules';
+import { compositionVersions, CONDITION_LABEL, M_REF, MODULE_COLORS, plannedRest, REST_TARGET_DAYS, type ModuleView } from '../lib/farm/modules';
 import { byName, groupOf, namesToClean } from '../lib/farm/names';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
@@ -62,6 +62,7 @@ export function Modulos() {
                     {CONDITION_LABEL[m.module.condition]} · M de referência {nf(m.module.mRef, 0)}
                     {m.module.plannedLotId ? ` · lote planejado: ${fv.lotName(m.module.plannedLotId)}` : ''}
                   </span>
+                  <PlannedRest m={m} />
                 </div>
                 {canEdit ? (
                   <button type="button" className="btn shrink-0 px-3.5 text-[13px]" onClick={() => setEditing(m)}>
@@ -138,6 +139,20 @@ export function Modulos() {
         />
       ) : null}
     </div>
+  );
+}
+
+/** Quanto cada piquete descansa se o plano for cumprido. Abaixo do alvo, diz o que mudaria. */
+function PlannedRest({ m }: { m: ModuleView }) {
+  const rest = plannedRest(m);
+  if (rest == null) return null;
+  const short = rest < REST_TARGET_DAYS;
+  const days = m.module.occupationDays;
+  const needed = Math.ceil(REST_TARGET_DAYS / days) + 1;
+  return (
+    <span className={`text-[13px] ${short ? 'text-warn' : 'text-muted'}`}>
+      Descanso no plano: {rest} dias ({m.paddocks.length - 1} × {days}){short ? `. Para ${REST_TARGET_DAYS} dias com ${days} de ocupação, seriam ${needed} piquetes.` : ''}
+    </span>
   );
 }
 

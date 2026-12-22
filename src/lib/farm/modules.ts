@@ -107,44 +107,90 @@ export function checkComposition(
   return null;
 }
 
-/** Próxima troca prevista de um módulo, pelo plano de dias de ocupação. */
+/**
+ * Descanso padrão do Lucas, em dias. É referência para avisar, não regra: a fila
+ * mostra a sugestão mesmo abaixo disso, e diz que está curto.
+ */
+export const REST_TARGET_DAYS = 30;
+
+/** Próxima troca prevista num piquete ocupado, pelo plano de dias de ocupação. */
 export interface PlannedMove {
   module: Module;
-  lotId: string;
+  /** Todos os lotes que estão no piquete: a troca é de todos. */
+  lotIds: string[];
   lotName: string;
   from: PaddockView;
-  to: PaddockView;
+  /** Primeiro piquete livre na ordem do rodízio. Null quando o módulo não tem nenhum livre. */
+  to: PaddockView | null;
+  /** Piquetes ocupados que vinham antes de `to` na ordem e foram pulados. */
+  skipped: PaddockView[];
   /** Dias até a troca: 1 = amanhã, 0 = hoje, negativo = atrasada. */
   daysUntil: number;
   /** Descanso que o piquete de destino terá no dia da troca. Null sem dado de saída. */
   restAtEntry: number | null;
+  /** Destino entraria com menos descanso que o alvo. */
+  shortRest: boolean;
+  /** Com descanso curto no destino: o piquete livre mais descansado do módulo, se houver um melhor. */
+  better: { paddock: PaddockView; restAtEntry: number } | null;
 }
 
 /**
- * Fila de trocas: para cada módulo com piquete ocupado, quando o lote deve ir
+ * Fila de trocas: para cada piquete ocupado de um módulo, quando o gado deve ir
  * para o próximo da ordem. O último dia planejado de ocupação é a véspera da
- * troca (dia 6 de 6 → troca amanhã). Não entra módulo com um piquete só, nem
- * quando o próximo piquete já está ocupado.
+ * troca (dia 6 de 6 → troca amanhã). Piquete ocupado é pulado; sem nenhum livre,
+ * a troca continua na fila, sem destino, para o atraso não sumir da vista. Dois
+ * lotes do mesmo módulo nunca recebem o mesmo destino: o mais urgente escolhe
+ * primeiro. Não entra módulo com um piquete só.
  */
-export function moveQueue(mods: readonly ModuleView[]): PlannedMove[] {
+export function moveQueue(mods: readonly ModuleView[], restTarget: number = REST_TARGET_DAYS): PlannedMove[] {
   const out: PlannedMove[] = [];
   for (const m of mods) {
-    const from = m.current;
-    const to = m.next;
-    if (!from || !to || to === from || to.occupants.length || from.dayOfUse == null) continue;
-    const lot = from.occupants[0];
-    const daysUntil = m.module.occupationDays - from.dayOfUse + 1;
-    out.push({
-      module: m.module,
-      lotId: lot.lot.id,
-      lotName: from.occupants.map((o) => o.lot.name).join(' e '),
-      from,
-      to,
-      daysUntil,
-      restAtEntry: to.restDays == null ? null : to.restDays + Math.max(0, daysUntil),
-    });
+    const n = m.paddocks.length;
+    if (n < 2) continue;
+    const busy = m.paddocks
+      .map((from, i) => ({ from, i }))
+      .filter(({ from }) => from.occupants.length > 0 && from.dayOfUse != null)
+      .map((x) => ({ ...x, daysUntil: m.module.occupationDays - x.from.dayOfUse! + 1 }))
+      .sort((a, b) => a.daysUntil - b.daysUntil);
+    const taken = new Set<string>();
+    for (const { from, i, daysUntil } of busy) {
+      const restOf = (p: PaddockView) => (p.restDays == null ? null : p.restDays + Math.max(0, daysUntil));
+      const order = Array.from({ length: n - 1 }, (_, k) => m.paddocks[(i + 1 + k) % n]);
+      const free = order.filter((p) => !p.occupants.length && !taken.has(p.paddock.id));
+      const to = free[0] ?? null;
+      const restAtEntry = to ? restOf(to) : null;
+      const shortRest = restAtEntry != null && restAtEntry < restTarget;
+      let better: PlannedMove['better'] = null;
+      if (shortRest) {
+        for (const p of free) {
+          const r = restOf(p);
+          if (r != null && r > (better?.restAtEntry ?? restAtEntry!)) better = { paddock: p, restAtEntry: r };
+        }
+      }
+      if (to) taken.add(to.paddock.id);
+      out.push({
+        module: m.module,
+        lotIds: from.occupants.map((o) => o.lot.id),
+        lotName: from.occupants.map((o) => o.lot.name).join(' e '),
+        from,
+        to,
+        skipped: to ? order.slice(0, order.indexOf(to)).filter((p) => p.occupants.length > 0) : [],
+        daysUntil,
+        restAtEntry,
+        shortRest,
+        better,
+      });
+    }
   }
   return out.sort((a, b) => a.daysUntil - b.daysUntil);
+}
+
+/**
+ * Descanso que o plano do módulo dá a cada piquete, com um lote rodando: os dias
+ * de ocupação dos outros piquetes. É o teto do descanso, mesmo sem atraso.
+ */
+export function plannedRest(m: Pick<ModuleView, 'module' | 'paddocks'>): number | null {
+  return m.paddocks.length > 1 ? (m.paddocks.length - 1) * m.module.occupationDays : null;
 }
 
 /** "Amanhã", "Em 3 dias", "Hoje", "Atrasada 2 dias". */

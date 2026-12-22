@@ -6,6 +6,7 @@ import { rainByYear } from '../lib/farm/rainTotals';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
 import { useApp } from '../state/AppContext';
+import type { RainRecord } from '../data/types';
 import type { RainMode } from '../state/store';
 
 /**
@@ -17,10 +18,14 @@ export function Clima() {
   const ready = useApp((s) => s.data?.notebookReady !== false);
   const addRain = useApp((s) => s.addRain);
   const removeRain = useApp((s) => s.removeRain);
+  const restoreRain = useApp((s) => s.restoreRain);
   const [date, setDate] = useState(todayLocal());
   const [mm, setMm] = useState('');
   const add = useAction();
   const del = useAction();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  /** Última leitura apagada nesta tela, para o Desfazer. */
+  const [removed, setRemoved] = useState<RainRecord | null>(null);
   if (!rain) return null;
 
   const days = rainByDay(rain);
@@ -91,6 +96,16 @@ export function Clima() {
       <section className="card flex flex-col gap-3" aria-label="Leituras por dia">
         <h2 className="h2">Leituras por dia</h2>
         <ErrorText>{del.error}</ErrorText>
+        {removed ? (
+          <p className="note flex items-center justify-between gap-3" role="status">
+            <span>
+              Apagada: {nf(removed.mm, 1)} mm em {formatBr(removed.date)}.
+            </span>
+            <button type="button" className="btn min-h-[44px] shrink-0 px-3 text-[13px]" disabled={del.busy} onClick={() => void del.run(() => restoreRain(removed), () => setRemoved(null))}>
+              Desfazer
+            </button>
+          </p>
+        ) : null}
         {days.length ? (
           <ul className="m-0 flex list-none flex-col p-0">
             {days.slice(0, 60).map((d) => (
@@ -105,9 +120,31 @@ export function Clima() {
                       {d.records.length > 1 ? `${nf(r.mm, 1)} mm · ` : ''}
                       {r.note ?? 'registro do consultor'}
                     </span>
-                    <button type="button" className="btn min-h-[36px] shrink-0 px-3 text-[12px]" disabled={del.busy} aria-label={`Apagar leitura de ${nf(r.mm, 1)} mm em ${formatBr(d.date)}`} onClick={() => void del.run(() => removeRain(r.id))}>
-                      Apagar
-                    </button>
+                    {confirming === r.id ? (
+                      <span className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          className="btn btn-danger min-h-[44px] px-3 text-[13px]"
+                          disabled={del.busy}
+                          aria-label={`Confirmar: apagar ${nf(r.mm, 1)} mm em ${formatBr(d.date)}`}
+                          onClick={() =>
+                            void del.run(() => removeRain(r.id), () => {
+                              setConfirming(null);
+                              setRemoved(r);
+                            })
+                          }
+                        >
+                          Apagar
+                        </button>
+                        <button type="button" className="btn min-h-[44px] px-3 text-[13px]" onClick={() => setConfirming(null)}>
+                          Não
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="btn min-h-[44px] shrink-0 px-3 text-[13px]" disabled={del.busy} aria-label={`Apagar leitura de ${nf(r.mm, 1)} mm em ${formatBr(d.date)}`} onClick={() => setConfirming(r.id)}>
+                        Apagar
+                      </button>
+                    )}
                   </div>
                 ))}
               </li>

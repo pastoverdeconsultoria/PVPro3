@@ -34,7 +34,80 @@ function Buttons({ busy, onClose, label = 'Gravar' }: { busy: boolean; onClose: 
 }
 
 /** Mudança de piquete. Vem com o lote já escolhido (do Rebanho) ou com o destino já escolhido (do Mapa). */
-export function MoveSheet({ lotId, paddockId, suggestedPaddockId, onClose }: { lotId?: string; paddockId?: string; /** Destino já escolhido, que ainda pode ser trocado. */ suggestedPaddockId?: string; onClose: () => void }) {
+export function MoveSheet({ lotId, lotIds, paddockId, suggestedPaddockId, onClose }: { lotId?: string; /** Lotes que estão juntos no piquete: vão todos, e dá para desmarcar. */ lotIds?: string[]; paddockId?: string; /** Destino já escolhido, que ainda pode ser trocado. */ suggestedPaddockId?: string; onClose: () => void }) {
+  if (lotIds && lotIds.length > 1) return <MoveTogetherSheet lotIds={lotIds} suggestedPaddockId={suggestedPaddockId} onClose={onClose} />;
+  return <MoveOneSheet lotId={lotId ?? lotIds?.[0]} paddockId={paddockId} suggestedPaddockId={suggestedPaddockId} onClose={onClose} />;
+}
+
+/** Lista de piquetes de destino, com a situação de cada um. */
+function DestinationField({ fv, here, value, onChange }: { fv: NonNullable<ReturnType<typeof useFarmView>>; here: string | null; value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="Piquete de destino">
+      {(id) => (
+        <select id={id} className="in" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Escolha…</option>
+          {fv.view.paddocks
+            .filter((p) => p.paddock.id !== here)
+            .map((p) => (
+              <option key={p.paddock.id} value={p.paddock.id}>
+                {p.paddock.name} · {p.paddock.isGrazing || p.occupants.length ? paddockStatusText(p) : 'fora do pastejo'}
+              </option>
+            ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+/** Mudança dos lotes que estão juntos num piquete, numa gravação só. */
+function MoveTogetherSheet({ lotIds, suggestedPaddockId, onClose }: { lotIds: string[]; suggestedPaddockId?: string; onClose: () => void }) {
+  const fv = useFarmView();
+  const moveLots = useApp((s) => s.moveLots);
+  const [chosen, setChosen] = useState<string[]>(lotIds);
+  const [dest, setDest] = useState(suggestedPaddockId ?? '');
+  const [date, setDate] = useState(todayLocal());
+  const { busy, error, setError, run } = useAction();
+  if (!fv) return null;
+
+  const first = fv.view.lotById.get(lotIds[0]);
+  const here = first?.location.kind === 'no_piquete' ? first.location.paddockId : null;
+
+  return (
+    <Sheet title={here ? `Mover o gado de ${fv.paddockName(here)}` : 'Mover lotes'} onClose={onClose}>
+      <form
+        className="flex flex-col gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!chosen.length) return setError('Marque pelo menos um lote.');
+          if (!dest) return setError('Escolha o piquete de destino.');
+          void run(() => moveLots(chosen, dest, date), onClose);
+        }}
+      >
+        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+          <legend className="label p-0">Lotes que vão</legend>
+          {lotIds.map((id) => {
+            const l = fv.view.lotById.get(id);
+            return (
+              <label key={id} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
+                <input type="checkbox" className="h-5 w-5 accent-brand" checked={chosen.includes(id)} onChange={(e) => setChosen((list) => (e.target.checked ? [...list, id] : list.filter((x) => x !== id)))} />
+                <span>
+                  <b>{fv.lotName(id)}</b> · {nf(l?.heads ?? 0)} cabeças
+                </span>
+              </label>
+            );
+          })}
+          <span className="k text-xs">Desmarque o lote que fica no piquete.</span>
+        </fieldset>
+        <DestinationField fv={fv} here={here} value={dest} onChange={setDest} />
+        <DateField label="Data da mudança" value={date} onChange={setDate} />
+        <ErrorText>{error}</ErrorText>
+        <Buttons busy={busy} onClose={onClose} label="Gravar mudança" />
+      </form>
+    </Sheet>
+  );
+}
+
+function MoveOneSheet({ lotId, paddockId, suggestedPaddockId, onClose }: { lotId?: string; paddockId?: string; suggestedPaddockId?: string; onClose: () => void }) {
   const fv = useFarmView();
   const moveLot = useApp((s) => s.moveLot);
   const lots = fv?.view.lots.filter((l) => l.heads > 0) ?? [];
@@ -46,7 +119,6 @@ export function MoveSheet({ lotId, paddockId, suggestedPaddockId, onClose }: { l
 
   const current = fv.view.lotById.get(lot);
   const here = current?.location.kind === 'no_piquete' ? current.location.paddockId : null;
-  const paddocks = fv.view.paddocks;
   const title = lotId && current ? `Mover ${current.lot.name}` : paddockId ? `Mover para ${fv.paddockName(paddockId)}` : 'Mover lote';
 
   return (
@@ -79,22 +151,7 @@ export function MoveSheet({ lotId, paddockId, suggestedPaddockId, onClose }: { l
             {here ? `Está em ${fv.paddockName(here)}. A saída de lá e a entrada no destino são gravadas juntas.` : 'Não está em piquete: será gravada só a entrada.'}
           </p>
         ) : null}
-        {paddockId ? null : (
-          <Field label="Piquete de destino">
-            {(id) => (
-              <select id={id} className="in" value={dest} onChange={(e) => setDest(e.target.value)}>
-                <option value="">Escolha…</option>
-                {paddocks
-                  .filter((p) => p.paddock.id !== here)
-                  .map((p) => (
-                    <option key={p.paddock.id} value={p.paddock.id}>
-                      {p.paddock.name} · {p.paddock.isGrazing || p.occupants.length ? paddockStatusText(p) : 'fora do pastejo'}
-                    </option>
-                  ))}
-              </select>
-            )}
-          </Field>
-        )}
+        {paddockId ? null : <DestinationField fv={fv} here={here} value={dest} onChange={setDest} />}
         <DateField label="Data da mudança" value={date} onChange={setDate} />
         <ErrorText>{error}</ErrorText>
         <Buttons busy={busy} onClose={onClose} label="Gravar mudança" />

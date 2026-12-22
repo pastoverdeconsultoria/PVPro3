@@ -106,6 +106,8 @@ export interface AppState {
   /** Cria vários lotes, um por vez, na ordem dada. Segue adiante se um falhar. */
   importLots(rows: (NewLotInput & { line: number })[]): Promise<ImportLotsResult>;
   moveLot(lotId: string, toPaddockId: string, date: IsoDate): Promise<Result<void>>;
+  /** Muda vários lotes para o mesmo piquete, numa gravação só: ou todos, ou nenhum. */
+  moveLots(lotIds: string[], toPaddockId: string, date: IsoDate): Promise<Result<void>>;
   addEvent(lotId: string, draft: EventDraft): Promise<Result<void>>;
   /** Tira animais de um lote e põe em outro, num registro só (saída e entrada ligadas). */
   transferAnimals(fromLotId: string, toLotId: string, heads: number, date: IsoDate): Promise<Result<void>>;
@@ -137,6 +139,8 @@ export interface AppState {
   /** Registro de chuva feito pelo próprio consultor. */
   addRain(input: { date: IsoDate; mm: number; note?: string }, mode: RainMode): Promise<Result<void>>;
   removeRain(rainId: string): Promise<Result<void>>;
+  /** Desfaz a exclusão de uma leitura. Recebe a leitura inteira porque ela já saiu da lista. */
+  restoreRain(record: RainRecord): Promise<Result<void>>;
   rotateShareToken(): Promise<Result<void>>;
 
   /** Busca o clima do centroide. Usa a cópia do aparelho se ela é de hoje e tem menos de 6 h. */
@@ -663,14 +667,23 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         return result;
       },
 
-      async moveLot(lotId, toPaddockId, date) {
-        const ctx = lotContext(lotId);
-        if (!ctx) return fail('Lote não encontrado.');
-        if (!ctx.data.paddocks.some((p) => p.id === toPaddockId)) return fail('Escolha o piquete de destino.');
-        const plan = planMove({ events: ctx.events, lotId, lotName: ctx.lot.name, toPaddockId, date, today: today() });
-        if (!plan.ok) return plan;
-        // Saída e entrada vão na mesma chamada, nessa ordem (invariante 2).
-        return runOp({ id: crypto.randomUUID(), kind: 'events', events: plan.value }, 'Não deu para gravar a mudança.');
+      moveLot(lotId, toPaddockId, date) {
+        return get().moveLots([lotId], toPaddockId, date);
+      },
+
+      async moveLots(lotIds, toPaddockId, date) {
+        if (!lotIds.length) return fail('Escolha o lote.');
+        const events: LotEvent[] = [];
+        for (const lotId of new Set(lotIds)) {
+          const ctx = lotContext(lotId);
+          if (!ctx) return fail('Lote não encontrado.');
+          if (!ctx.data.paddocks.some((p) => p.id === toPaddockId)) return fail('Escolha o piquete de destino.');
+          const plan = planMove({ events: ctx.events, lotId, lotName: ctx.lot.name, toPaddockId, date, today: today() });
+          if (!plan.ok) return plan;
+          events.push(...plan.value);
+        }
+        // Saída e entrada de cada lote vão na mesma chamada, nessa ordem (invariante 2).
+        return runOp({ id: crypto.randomUUID(), kind: 'events', events }, 'Não deu para gravar a mudança.');
       },
 
       async addEvent(lotId, draft) {
@@ -966,6 +979,12 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       async removeRain(rainId) {
         const r = await attempt('apagar a chuva', () => repo.setRainDeleted(rainId, now().toISOString()));
         if (r.ok) patchData((d) => ({ ...d, rain: d.rain.filter((x) => x.id !== rainId) }));
+        return r;
+      },
+
+      async restoreRain(record) {
+        const r = await attempt('desfazer a exclusão da chuva', () => repo.setRainDeleted(record.id, null));
+        if (r.ok) patchData((d) => ({ ...d, rain: [...d.rain.filter((x) => x.id !== record.id), record] }));
         return r;
       },
 

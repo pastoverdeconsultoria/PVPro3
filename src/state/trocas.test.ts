@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryBackend, type MemoryBackend } from '../data/memoryRepo';
 import type { NewFarm } from '../data/types';
 import { deriveFarm } from '../lib/farm/farmView';
-import { moduleViews, moveQueue, whenText } from '../lib/farm/modules';
+import { moduleViews, moveQueue, plannedRest, whenText } from '../lib/farm/modules';
 import { exampleNewFarm, NOW, TODAY } from '../test/fixtures';
 import { createAppStore, type AppStore } from './store';
 
@@ -40,7 +40,7 @@ describe('fila de trocas', () => {
     await s().moveLot(lotId('Lote 1'), pid('P02'), '2026-11-12');
     const [q] = queue();
     expect(q).toMatchObject({ lotName: 'Lote 1', daysUntil: 2 });
-    expect([q.from.paddock.name, q.to.paddock.name]).toEqual(['P02', 'P03']);
+    expect([q.from.paddock.name, q.to?.paddock.name]).toEqual(['P02', 'P03']);
     // P03 nunca foi usado: não há descanso para informar.
     expect(q.restAtEntry).toBeNull();
     expect(whenText(q.daysUntil)).toBe('Em 2 dias');
@@ -52,7 +52,9 @@ describe('fila de trocas', () => {
     await s().moveLot(lotId('Lote 1'), pid('P02'), '2026-11-11');
     // Dia 5 de 5 em P02: troca amanhã, de volta para P01, que saiu em 11/11 (4 dias) e terá 5 na entrada.
     let [q] = queue();
-    expect([q.daysUntil, q.to.paddock.name, q.restAtEntry]).toEqual([1, 'P01', 5]);
+    expect([q.daysUntil, q.to?.paddock.name, q.restAtEntry]).toEqual([1, 'P01', 5]);
+    // 5 dias é menos que o alvo de 30, e não há piquete mais descansado no módulo.
+    expect([q.shortRest, q.better]).toEqual([true, null]);
 
     await s().saveModule(modulo(2));
     [q] = queue();
@@ -61,15 +63,67 @@ describe('fila de trocas', () => {
     expect([whenText(1), whenText(0), whenText(-1), whenText(-2)]).toEqual(['Amanhã', 'Hoje', 'Atrasada 1 dia', 'Atrasada 2 dias']);
   });
 
-  it('não sugere troca sem piquete ocupado, com um piquete só ou com o próximo ocupado', async () => {
+  it('não sugere troca sem piquete ocupado nem com um piquete só; sem piquete livre, a troca fica sem destino', async () => {
     await s().saveModule(modulo(5), { validFrom: '2026-10-01', paddockIds: [pid('P01'), pid('P02')] });
     expect(queue()).toEqual([]);
     await s().moveLot(lotId('Lote 1'), pid('P01'), '2026-11-10');
     expect(queue()).toHaveLength(1);
     await s().moveLot(lotId('Lote 2'), pid('P02'), '2026-11-10');
-    expect(queue()).toEqual([]);
+    expect(queue().map((q) => [q.lotName, q.to])).toEqual([['Lote 1', null], ['Lote 2', null]]);
     await s().saveModule(modulo(5), { validFrom: '2026-11-15', paddockIds: [pid('P01')] });
     expect(queue()).toEqual([]);
+  });
+
+  it('pula o próximo que está ocupado e nunca dá o mesmo destino a dois lotes', async () => {
+    await s().saveModule(modulo(5), { validFrom: '2026-10-01', paddockIds: ['P01', 'P02', 'P03', 'P04'].map(pid) });
+    await s().moveLot(lotId('Lote 1'), pid('P01'), '2026-11-08');
+    await s().moveLot(lotId('Lote 2'), pid('P02'), '2026-11-13');
+    const q = queue();
+    expect(q.map((x) => [x.lotName, x.from.paddock.name, x.to?.paddock.name])).toEqual([
+      ['Lote 1', 'P01', 'P03'],
+      ['Lote 2', 'P02', 'P04'],
+    ]);
+    expect(q[0].skipped.map((p) => p.paddock.name)).toEqual(['P02']);
+    expect(q[1].skipped).toEqual([]);
+  });
+
+  it('com descanso curto, aponta o piquete livre mais descansado', async () => {
+    await s().saveModule(modulo(3), { validFrom: '2026-10-01', paddockIds: ['P01', 'P02', 'P03'].map(pid) });
+    await s().moveLot(lotId('Lote 2'), pid('P03'), '2026-10-02');
+    await s().moveLot(lotId('Lote 2'), pid('P02'), '2026-10-10');
+    await s().moveLot(lotId('Lote 2'), pid('P05'), '2026-11-05');
+    await s().moveLot(lotId('Lote 1'), pid('P01'), '2026-11-13');
+    // Hoje é o dia 3 de 3 em P01: troca amanhã. P02 terá 11 dias; P03, 37.
+    const [q] = queue();
+    expect([q.to?.paddock.name, q.restAtEntry, q.shortRest]).toEqual(['P02', 11, true]);
+    expect([q.better?.paddock.paddock.name, q.better?.restAtEntry]).toEqual(['P03', 37]);
+  });
+
+  it('dois lotes juntos saem juntos, numa gravação só', async () => {
+    await s().saveModule(modulo(5), { validFrom: '2026-10-01', paddockIds: ['P01', 'P02'].map(pid) });
+    await s().moveLots([lotId('Lote 1'), lotId('Lote 2')], pid('P01'), '2026-11-10');
+    const [q] = queue();
+    expect(q.lotIds).toEqual([lotId('Lote 1'), lotId('Lote 2')]);
+    const before = be.calls.filter((c) => c === 'recordEvents').length;
+    expect((await s().moveLots(q.lotIds, q.to!.paddock.id, '2026-11-14')).ok).toBe(true);
+    expect(be.calls.filter((c) => c === 'recordEvents')).toHaveLength(before + 1);
+    expect([lot('Lote 1').location, lot('Lote 2').location]).toMatchObject([{ paddockId: pid('P02') }, { paddockId: pid('P02') }]);
+    expect(queue()).toHaveLength(1);
+  });
+
+  it('se um dos lotes não pode ir, nenhum vai', async () => {
+    await s().moveLot(lotId('Lote 1'), pid('P01'), '2026-11-10');
+    await s().moveLot(lotId('Lote 2'), pid('P01'), '2026-11-14');
+    const n = s().data!.events.length;
+    expect(err(await s().moveLots([lotId('Lote 1'), lotId('Lote 2')], pid('P02'), '2026-11-12'))).toContain('A entrada atual foi em 14/11/2026');
+    expect(s().data!.events).toHaveLength(n);
+  });
+
+  it('descanso do plano: os dias dos outros piquetes', async () => {
+    await s().saveModule(modulo(5), { validFrom: '2026-10-01', paddockIds: ['P01', 'P02', 'P03', 'P04'].map(pid) });
+    const [m] = moduleViews(s().data!.modules, s().data!.compositions, view());
+    expect(plannedRest(m)).toBe(15);
+    expect(plannedRest({ ...m, paddocks: m.paddocks.slice(0, 1) })).toBeNull();
   });
 });
 

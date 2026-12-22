@@ -1,13 +1,16 @@
 import type { ShapeStyle } from '../../components/FarmMap';
 import { nf } from '../format';
 import type { PaddockView } from './farmView';
+import { REST_TARGET_DAYS } from './modules';
 
 // Paleta da marca (CLAUDE.md, Design).
 export const MAP_COLORS = {
   occupied: '#C8A951',
   rest0: '#DFE9DB',
-  rest7: '#AECBAC',
-  rest14: '#6F9F79',
+  rest10: '#AECBAC',
+  rest20: '#6F9F79',
+  /** Descanso no alvo de 30 dias ou mais. */
+  rest30: '#3F6B4F',
   unknown: '#D2CDC1',
   off: '#F0EEE7',
   /** No mapa por módulo: pasto sem módulo, vazio e ocupado. */
@@ -21,7 +24,7 @@ const MAP_TEXT_OFF = '#5C6B61';
 export const PICK_STYLES = {
   chosen: { fill: '#2F4538', text: '#F7F6F2' },
   here: { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true },
-  other: { fill: MAP_COLORS.rest7, text: MAP_TEXT },
+  other: { fill: MAP_COLORS.rest10, text: MAP_TEXT },
 } as const;
 
 /** Quanto sobra da cor do módulo no piquete ocupado: o mesmo tom, mais escuro. */
@@ -38,9 +41,10 @@ export function darken(hex: string, keep = OCCUPIED_SHADE): string {
 
 export const MAP_LEGEND: { color: string; label: string }[] = [
   { color: MAP_COLORS.occupied, label: 'Ocupado' },
-  { color: MAP_COLORS.rest0, label: 'Descanso 0–6 d' },
-  { color: MAP_COLORS.rest7, label: '7–13 d' },
-  { color: MAP_COLORS.rest14, label: '14 d ou mais' },
+  { color: MAP_COLORS.rest0, label: 'Descanso 0–9 d' },
+  { color: MAP_COLORS.rest10, label: '10–19 d' },
+  { color: MAP_COLORS.rest20, label: '20–29 d' },
+  { color: MAP_COLORS.rest30, label: '30 d ou mais' },
   { color: MAP_COLORS.unknown, label: 'Sem dado' },
 ];
 
@@ -84,6 +88,8 @@ export function paddockStyle(p: PaddockView): ShapeStyle {
   }
   if (!p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true, lines: [] };
   if (p.restDays == null) return { fill: MAP_COLORS.unknown, text: MAP_TEXT, lines: emptyLines(p) };
-  const fill = p.restDays >= 14 ? MAP_COLORS.rest14 : p.restDays >= 7 ? MAP_COLORS.rest7 : MAP_COLORS.rest0;
+  // Até 30 dias, o descanso padrão do Lucas: com a última faixa em 14, 15 e 40 dias ficavam iguais.
+  if (p.restDays >= REST_TARGET_DAYS) return { fill: MAP_COLORS.rest30, text: '#FFFFFF', lines: emptyLines(p) };
+  const fill = p.restDays >= 20 ? MAP_COLORS.rest20 : p.restDays >= 10 ? MAP_COLORS.rest10 : MAP_COLORS.rest0;
   return { fill, text: MAP_TEXT, lines: emptyLines(p) };
 }

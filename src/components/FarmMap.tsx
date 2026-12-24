@@ -15,6 +15,8 @@ export interface ShapeStyle {
   text: string;
   /** Linhas abaixo do nome (ex.: "5,57 UA/ha", "dia 2"). A primeira é a de destaque. */
   lines?: string[];
+  /** No lugar das linhas, um texto curto abaixo do nome, uma palavra por linha (ex.: "Falhas pontuais"). */
+  caption?: string;
   /** Área fora do pastejo: contorno tracejado. */
   dashed?: boolean;
   /** Piquete com gado: ganha o símbolo do boi. */
@@ -187,7 +189,7 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
     >
       {geo.items.map((it) => {
         const st = styleOf(it.id);
-        const lines = st.lines ?? [];
+        const lines = st.caption?.split(' ') ?? st.lines ?? [];
         const room = Math.min(it.w, it.h);
         // O texto encolhe com o piquete; em piquete muito pequeno fica só o nome, ou nada.
         const fs = Math.min(Math.max(room * 0.13, unit * 0.011), unit * 0.03);
@@ -195,7 +197,7 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
         // O boi aparece em qualquer tamanho de piquete: é ele que diz que há gado ali.
         const cow = st.cow ? Math.min(Math.max(room * 0.28, unit * 0.034), unit * 0.056) : 0;
         const showLines = showName && room > unit * 0.07 + cow * 0.6;
-        const big = fs * 1.75;
+        const big = fs * (st.caption ? 1.1 : 1.75);
         const block = showLines ? fs + (lines[0] ? big : 0) + Math.max(0, lines.length - 1) * fs * 1.15 : fs;
         const top = it.cy - ((showName ? block : 0) + cow) / 2;
         if (cow) cows.push({ id: it.id, x: it.cx, y: top + cow / 2, size: cow });
@@ -205,7 +207,7 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
             key={it.id}
             role="button"
             tabIndex={onSelect ? 0 : -1}
-            aria-label={[it.name, ...lines, ...(st.cow ? ['com gado'] : [])].join(', ')}
+            aria-label={[it.name, ...(st.caption ? [st.caption] : lines), ...(st.cow ? ['com gado'] : [])].join(', ')}
             aria-pressed={selectedId === it.id}
             onClick={() => pick(it.id)}
             onKeyDown={(e) => {
@@ -234,7 +236,7 @@ export function FarmMap({ shapes, styleOf, points = NO_POINTS, me, selectedId, o
                   ? lines.map((line, i) => {
                       y += i === 0 ? big * 0.95 : fs * 1.15;
                       return (
-                        <tspan key={i} x={it.cx} y={y} fontSize={i === 0 ? big : fs * 0.9} fontWeight={i === 0 ? 700 : 500}>
+                        <tspan key={i} x={it.cx} y={y} fontSize={i === 0 || st.caption ? big : fs * 0.9} fontWeight={i === 0 || st.caption ? 700 : 500}>
                           {line}
                         </tspan>
                       );

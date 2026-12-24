@@ -115,8 +115,7 @@ describe('abertura de fazenda', () => {
   it('quem abre vira dono e enxerga fazenda, piquetes e bebedouros', async () => {
     await as(db, ana, async () => {
       const farms = (await db.query<R>(`select ${COLS.farms} from public.farms`)).rows.map(rowToFarm);
-      // O token do caderno é gerado pelo banco e só membro recebe.
-      expect(farms).toEqual([{ ...fazAna.farm, shareToken: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+      expect(farms).toEqual([fazAna.farm]);
 
       const paddocks = (await db.query<R>(`select ${COLS.paddocks} from public.paddocks order by sort`)).rows.map(rowToPaddock);
       expect(paddocks.map((p) => p.name)).toEqual(['P01', 'P02', 'Reserva']);
@@ -399,13 +398,13 @@ describe('módulos', () => {
 describe('o token do caderno', () => {
   it('existe, é único por fazenda e só membro lê', async () => {
     await as(db, ana, async () => {
-      const tokens = (await db.query<R>('select share_token from public.farms')).rows.map((r) => r.share_token as string);
+      const tokens = (await db.query<R>(`select ${COLS.farm_links} from public.farm_links`)).rows.map((r) => r.token as string);
       expect(tokens).toHaveLength(2);
       expect(new Set(tokens).size).toBe(2);
       expect(tokens[0]).toMatch(/^[0-9a-f]{64}$/);
     });
     await as(db, bruno, async () => {
-      expect((await db.query<R>('select share_token from public.farms')).rows).toEqual([]);
+      expect((await db.query<R>(`select ${COLS.farm_links} from public.farm_links`)).rows).toEqual([]);
     });
   });
 });

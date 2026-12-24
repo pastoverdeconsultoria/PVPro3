@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { EstimatedClimate } from '../components/EstimatedClimate';
 import { ErrorText, Field, useAction } from '../components/ui';
-import { monthLabel, rainByDay, rainByMonth, rainOn } from '../lib/farm/rain';
+import { canChangeRain, monthLabel, rainByDay, rainByMonth, rainOn } from '../lib/farm/rain';
 import { rainByYear } from '../lib/farm/rainTotals';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
@@ -16,6 +16,8 @@ import type { RainMode } from '../state/store';
 export function Clima() {
   const rain = useApp((s) => s.data?.rain);
   const ready = useApp((s) => s.data?.notebookReady !== false);
+  const role = useApp((s) => s.data?.myRole);
+  const me = useApp((s) => s.user?.id);
   const addRain = useApp((s) => s.addRain);
   const removeRain = useApp((s) => s.removeRain);
   const restoreRain = useApp((s) => s.restoreRain);
@@ -34,6 +36,9 @@ export function Clima() {
   const years = rainByYear(months);
   const thisYear = years.find((y) => y.year === todayLocal().slice(0, 4));
   const already = rainOn(rain, date);
+  // Quem tem "leitura + campo" só mexe na leitura que ele mesmo fez.
+  const mine = (r: RainRecord) => canChangeRain(r, role, me);
+  const canReplace = rain.every((r) => r.date !== date || mine(r));
 
   const submit = (mode: RainMode) => (e?: FormEvent) => {
     e?.preventDefault();
@@ -84,7 +89,7 @@ export function Clima() {
             <button type="submit" className="btn btn-pri" disabled={add.busy}>
               {already != null ? 'Somar ao dia' : 'Registrar'}
             </button>
-            {already != null ? (
+            {already != null && canReplace ? (
               <button type="button" className="btn" disabled={add.busy} onClick={() => submit('substituir')()}>
                 Substituir o dia
               </button>
@@ -120,7 +125,7 @@ export function Clima() {
                       {d.records.length > 1 ? `${nf(r.mm, 1)} mm · ` : ''}
                       {r.note ?? 'registro do consultor'}
                     </span>
-                    {confirming === r.id ? (
+                    {!mine(r) ? null : confirming === r.id ? (
                       <span className="flex shrink-0 gap-1.5">
                         <button
                           type="button"

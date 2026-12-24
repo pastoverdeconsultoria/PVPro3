@@ -1,3 +1,4 @@
+import type { Diagnosis } from '../lib/diagnosis/diagnosis';
 import { deriveLot, orderEvents } from '../lib/lots/deriveLot';
 import type { LotEvent } from '../lib/lots/types';
 import {
@@ -37,9 +38,12 @@ export function createMemoryBackend() {
   const reports: (FieldReport & { farmId: string })[] = [];
   const rain: (RainRecord & { farmId: string; deletedAt: string | null })[] = [];
   const fertilizations: (Fertilization & { farmId: string; deletedAt: string | null })[] = [];
+  const diagnoses: (Diagnosis & { farmId: string; deletedAt: string | null })[] = [];
   const owners = new Map<string, string>();
   const newToken = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '');
-  const farmByToken = (token: string) => farms.find((f) => token.length >= 32 && f.shareToken === token);
+  /** Link do caderno de cada fazenda, separado dela como no banco: a lista de fazendas não leva o link. */
+  const links = new Map<string, string>();
+  const farmByToken = (token: string) => farms.find((f) => token.length >= 32 && links.get(f.id) === token);
   const accounts = new Map<string, { id: string; password: string }>();
   /** Null: todo mundo é administrador (testes antigos). Com lista, só esses e-mails. */
   let admins: Set<string> | null = null;
@@ -56,6 +60,7 @@ export function createMemoryBackend() {
   /** Sessão vencida que ainda não renovou (o app abriu com a identidade guardada). */
   let sessionExpired = false;
   let notebookMissing = false;
+  let diagnosesMissing = false;
   const calls: string[] = [];
 
   const online = (name: string) => {
@@ -77,7 +82,14 @@ export function createMemoryBackend() {
     owners.get(farmId) === userId ? 'owner' : roles.get(`${farmId}:${userId}`) ?? 'member';
   const NO_PERMISSION = 'Sua conta não tem permissão para gravar isso nesta fazenda.';
   const FIELD_TYPES = new Set(['piquete_entrada', 'piquete_saida', 'pesagem']);
+  const NOT_YOURS = 'Esse registro foi feito por outra pessoa. Só quem registrou, ou o consultor, pode mexer nele.';
   const authors = new Map<string, string>();
+  /** Quem já teve vínculo com cada fazenda, mesmo que tenha saído: para esses o convite não vale. */
+  const known = new Set<string>();
+  const closeInvites = (farmId: string, email: string) => {
+    for (const i of invites) if (i.farmId === farmId && i.email === email.toLowerCase()) i.open = false;
+  };
+  const emailOf = (id: string) => [...accounts.entries()].find(([, a]) => a.id === id)?.[0] ?? '';
   /** Mesma regra do banco: quem é só leitura não grava fora do campo. */
   const editor = (farmId: string) => {
     member(farmId);
@@ -114,7 +126,7 @@ export function createMemoryBackend() {
       const farmLots = lots.filter((l) => l.farmId === farmId);
       const farmModules = modules.filter((m) => m.farmId === farmId && !m.deletedAt);
       return structuredClone({
-        farm: farms.find((f) => f.id === farmId)!,
+        farm: { ...farms.find((f) => f.id === farmId)!, shareToken: roleOf(farmId, uid()) === 'viewer' ? null : links.get(farmId) ?? null },
         paddocks: paddocks.filter((p) => p.farmId === farmId),
         waterPoints: waterPoints.filter((w) => w.farmId === farmId),
         lots: farmLots,
@@ -126,6 +138,8 @@ export function createMemoryBackend() {
         reports: reports.filter((r) => r.farmId === farmId).map(({ farmId: _f, ...r }) => r),
         rain: rain.filter((r) => r.farmId === farmId && !r.deletedAt).map(({ farmId: _f, deletedAt: _d, ...r }) => r),
         fertilizations: fertilizations.filter((x) => x.farmId === farmId && !x.deletedAt).map(({ farmId: _f, deletedAt: _d, ...x }) => x),
+        diagnoses: diagnosesMissing ? [] : diagnoses.filter((x) => x.farmId === farmId && !x.deletedAt).map(({ farmId: _f, deletedAt: _d, ...x }) => x),
+        diagnosesReady: !diagnosesMissing,
         myRole: roleOf(farmId, uid()),
       });
     },
@@ -139,8 +153,10 @@ export function createMemoryBackend() {
         if (members.get(input.farm.id)?.has(id)) return;
         throw new RepoError('Esse id de fazenda já está em uso.');
       }
-      farms.push({ ...input.farm, shareToken: newToken() });
+      farms.push({ ...input.farm });
+      links.set(input.farm.id, newToken());
       members.set(input.farm.id, new Set([id]));
+      known.add(`${input.farm.id}:${id}`);
       owners.set(input.farm.id, id);
       paddocks.push(...structuredClone(input.paddocks));
       waterPoints.push(...structuredClone(input.waterPoints));
@@ -210,14 +226,17 @@ export function createMemoryBackend() {
     async setEventsDeleted(eventIds, deletedAt) {
       online('setEventsDeleted');
       const me = uid();
+      let changed = 0;
       for (const e of events) {
         if (!eventIds.includes(e.id)) continue;
         const lot = lots.find((l) => l.id === e.lotId);
         if (!lot || !members.get(lot.farmId)?.has(me)) continue;
-        // Leitor só desfaz o que ele mesmo gravou, e só de campo (o banco ignora o resto).
+        // Leitor só desfaz o que ele mesmo gravou, e só de campo.
         if (roleOf(lot.farmId, me) === 'viewer' && (authors.get(e.id) !== me || !FIELD_TYPES.has(e.type))) continue;
         e.deletedAt = deletedAt;
+        changed++;
       }
+      if (changed < eventIds.length) throw new RepoError(NOT_YOURS);
     },
 
     async setLotDeleted(lotId, deletedAt) {
@@ -278,6 +297,12 @@ export function createMemoryBackend() {
     async recordRain(farmId, input, options) {
       online('recordRain');
       member(farmId);
+      const me = uid();
+      const sent = rain.find((x) => x.id === input.id && x.farmId === farmId);
+      if (sent) {
+        const { farmId: _f, deletedAt: _d, ...out } = sent;
+        return out;
+      }
       if (options.reportId) {
         const r = reports.find((x) => x.id === options.reportId && x.farmId === farmId);
         if (!r || r.kind !== 'chuva' || r.status !== 'novo') throw new RepoError('Esse relato já foi lançado ou descartado.');
@@ -285,9 +310,13 @@ export function createMemoryBackend() {
       }
       if (options.replace) {
         const now = new Date().toISOString();
-        for (const x of rain) if (x.farmId === farmId && x.date === input.date && !x.deletedAt) x.deletedAt = now;
+        const sameDay = rain.filter((x) => x.farmId === farmId && x.date === input.date && !x.deletedAt);
+        if (roleOf(farmId, me) === 'viewer' && sameDay.some((x) => x.author !== me)) {
+          throw new RepoError('Nesse dia já há chuva anotada por outra pessoa. Some a sua leitura ou peça ao consultor para corrigir.');
+        }
+        for (const x of sameDay) x.deletedAt = now;
       }
-      const row = { ...input, reportId: options.reportId ?? null, farmId, deletedAt: null };
+      const row = { id: input.id, date: input.date, mm: input.mm, note: input.note, reportId: options.reportId ?? null, author: me, farmId, deletedAt: null };
       rain.push(row);
       const { farmId: _f, deletedAt: _d, ...out } = row;
       return out;
@@ -298,15 +327,22 @@ export function createMemoryBackend() {
       const r = rain.find((x) => x.id === rainId);
       if (!r) return;
       member(r.farmId);
+      if (roleOf(r.farmId, uid()) === 'viewer' && r.author !== uid()) throw new RepoError(NOT_YOURS);
       r.deletedAt = deletedAt;
+    },
+
+    async shareToken(farmId) {
+      online('shareToken');
+      member(farmId);
+      return roleOf(farmId, uid()) === 'viewer' ? null : links.get(farmId) ?? null;
     },
 
     async rotateShareToken(farmId) {
       online('rotateShareToken');
       editor(farmId);
-      const f = farms.find((x) => x.id === farmId)!;
-      f.shareToken = newToken();
-      return f.shareToken;
+      const token = newToken();
+      links.set(farmId, token);
+      return token;
     },
 
     async recordFertilization(farmId, fert) {
@@ -324,6 +360,27 @@ export function createMemoryBackend() {
       x.deletedAt = deletedAt;
     },
 
+    async recordDiagnoses(farmId, list) {
+      online('recordDiagnoses');
+      if (diagnosesMissing) throw new RepoError('O banco ainda não foi preparado: falta rodar o arquivo de criação das tabelas no Supabase.', false, true);
+      editor(farmId);
+      if (list.some((d) => !paddocks.some((p) => p.id === d.paddockId && p.farmId === farmId))) throw new RepoError('Piquete de outra fazenda.');
+      let n = 0;
+      for (const d of list) {
+        if (diagnoses.some((x) => x.id === d.id || (x.paddockId === d.paddockId && x.at === d.at && !x.deletedAt))) continue;
+        diagnoses.push({ ...structuredClone(d), farmId, deletedAt: null });
+        n++;
+      }
+      return n;
+    },
+
+    async setDiagnosesDeleted(ids, deletedAt) {
+      online('setDiagnosesDeleted');
+      const list = diagnoses.filter((x) => ids.includes(x.id));
+      for (const d of list) editor(d.farmId);
+      for (const d of list) d.deletedAt = deletedAt;
+    },
+
     async renameFarm(farmId, patch) {
       online('renameFarm');
       editor(farmId);
@@ -333,7 +390,6 @@ export function createMemoryBackend() {
     async listMembers(farmId) {
       online('listMembers');
       member(farmId);
-      const emailOf = (id: string) => [...accounts.entries()].find(([, a]) => a.id === id)?.[0] ?? '';
       return [...members.get(farmId)!].map((id) => ({ userId: id, email: emailOf(id), role: roleOf(farmId, id) }));
     },
 
@@ -343,8 +399,12 @@ export function createMemoryBackend() {
       const clean = email.trim().toLowerCase();
       const acc = accounts.get(clean);
       if (acc) {
+        const before = members.get(farmId)!.has(acc.id) ? roleOf(farmId, acc.id) : null;
         members.get(farmId)!.add(acc.id);
+        known.add(`${farmId}:${acc.id}`);
         if (owners.get(farmId) !== acc.id) roles.set(`${farmId}:${acc.id}`, role);
+        closeInvites(farmId, clean);
+        if (before === 'member' && role === 'viewer') links.set(farmId, newToken());
         return 'member';
       }
       const open = invites.find((i) => i.open && i.farmId === farmId && i.email === clean);
@@ -357,7 +417,11 @@ export function createMemoryBackend() {
       online('setMemberRole');
       if (owners.get(farmId) !== uid()) throw new RepoError('Só o dono da fazenda muda o tipo de acesso.');
       if (userId === uid()) throw new RepoError('Você não pode mudar o próprio acesso.');
-      if (members.get(farmId)?.has(userId) && owners.get(farmId) !== userId) roles.set(`${farmId}:${userId}`, role);
+      if (!members.get(farmId)?.has(userId) || owners.get(farmId) === userId) return;
+      const before = roleOf(farmId, userId);
+      roles.set(`${farmId}:${userId}`, role);
+      // Mesma regra do banco: quem deixa de ter acesso completo faz o link do caderno mudar.
+      if (before === 'member' && role === 'viewer') links.set(farmId, newToken());
     },
 
     async listInvites(farmId) {
@@ -380,6 +444,9 @@ export function createMemoryBackend() {
       for (const inv of invites) {
         if (!inv.open || inv.email !== user?.email.toLowerCase()) continue;
         inv.open = false;
+        // Quem já tem ou já teve vínculo depende da decisão do dono, não do convite.
+        if (known.has(`${inv.farmId}:${id}`)) continue;
+        known.add(`${inv.farmId}:${id}`);
         members.get(inv.farmId)!.add(id);
         roles.set(`${inv.farmId}:${id}`, inv.role);
         n++;
@@ -397,7 +464,10 @@ export function createMemoryBackend() {
       online('removeMember');
       if (owners.get(farmId) !== uid()) throw new RepoError('Só o dono da fazenda tira o acesso de outra conta.');
       if (userId === uid()) throw new RepoError('Você não pode tirar o próprio acesso.');
+      const role = members.get(farmId)!.has(userId) ? roleOf(farmId, userId) : null;
       members.get(farmId)!.delete(userId);
+      closeInvites(farmId, emailOf(userId));
+      if (role && role !== 'viewer') links.set(farmId, newToken());
     },
   };
 
@@ -525,6 +595,10 @@ export function createMemoryBackend() {
     /** Simula o banco sem a migração do caderno. */
     setNotebookMissing(value: boolean) {
       notebookMissing = value;
+    },
+    /** Simula o banco sem a migração do diagnóstico. */
+    setDiagnosesMissing(value: boolean) {
+      diagnosesMissing = value;
     },
     /** E-mails que pediram link de senha nova. */
     resetRequests,

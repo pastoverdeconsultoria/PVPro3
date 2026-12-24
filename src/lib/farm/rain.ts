@@ -1,5 +1,14 @@
-import type { RainRecord } from '../../data/types';
+import type { FarmRole, RainRecord } from '../../data/types';
 import type { IsoDate } from '../lots/dates';
+
+/**
+ * Quem tem "leitura + campo" só apaga ou substitui a leitura que ele mesmo fez;
+ * o consultor mexe em todas. O banco cobra a mesma regra. Leitura sem autor vem
+ * de cópia antiga do aparelho: aí quem decide é o servidor.
+ */
+export function canChangeRain(r: RainRecord, role: FarmRole | null | undefined, userId: string | null | undefined): boolean {
+  return role !== 'viewer' || r.author == null || r.author === userId;
+}
 
 export interface RainDay {
   date: IsoDate;

@@ -1,4 +1,5 @@
 import type { ShapeStyle } from '../../components/FarmMap';
+import { conditionLabel, type PastureCondition } from '../diagnosis/diagnosis';
 import { nf } from '../format';
 import type { PaddockView } from './farmView';
 import { REST_TARGET_DAYS } from './modules';
@@ -26,6 +27,33 @@ export const PICK_STYLES = {
   here: { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true },
   other: { fill: MAP_COLORS.rest10, text: MAP_TEXT },
 } as const;
+
+/**
+ * Cor de cada estado do pasto: vermelho, roxo, amarelo e verde, como no aplicativo
+ * de diagnóstico, com os tons acertados para daltônico separar um do outro e para
+ * a letra ter contraste. O nome do estado vai sempre escrito junto.
+ */
+export const CONDITION_COLORS: Record<PastureCondition, string> = {
+  degradado: '#E65A42',
+  muito_falhado: '#8E24AA',
+  falhas_pontuais: '#DDA300',
+  bem_formado: '#14602F',
+};
+
+/** Luminância relativa de '#RRGGBB' (WCAG), de 0 a 1. */
+const luminance = (hex: string) => {
+  const channel = (i: number) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+};
+
+/** Letra escura ou branca, a que tiver mais contraste com o fundo. */
+export function textOn(fill: string): string {
+  const l = luminance(fill) + 0.05;
+  return l / (luminance(MAP_TEXT) + 0.05) >= 1.05 / l ? MAP_TEXT : '#FFFFFF';
+}
 
 /** Quanto sobra da cor do módulo no piquete ocupado: o mesmo tom, mais escuro. */
 const OCCUPIED_SHADE = 0.5;
@@ -78,7 +106,8 @@ export function moduleStyle(p: PaddockView, moduleColor: string | null): ShapeSt
     };
   }
   if (!moduleColor && !p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true, lines: [] };
-  return { fill: moduleColor ?? MAP_COLORS.loose, text: MAP_TEXT, lines: emptyLines(p) };
+  // Módulo vindo do diagnóstico pode ter cor escura: a letra acompanha.
+  return { fill: moduleColor ?? MAP_COLORS.loose, text: moduleColor ? textOn(moduleColor) : MAP_TEXT, lines: emptyLines(p) };
 }
 
 /** Mapa por descanso: ocupado em dourado, vazio pela idade do descanso. */
@@ -92,4 +121,12 @@ export function paddockStyle(p: PaddockView): ShapeStyle {
   if (p.restDays >= REST_TARGET_DAYS) return { fill: MAP_COLORS.rest30, text: '#FFFFFF', lines: emptyLines(p) };
   const fill = p.restDays >= 20 ? MAP_COLORS.rest20 : p.restDays >= 10 ? MAP_COLORS.rest10 : MAP_COLORS.rest0;
   return { fill, text: MAP_TEXT, lines: emptyLines(p) };
+}
+
+/** Mapa por estado do pasto, pelo último diagnóstico. O boi continua marcando quem tem gado. */
+export function conditionStyle(p: PaddockView, condition: PastureCondition | null): ShapeStyle {
+  const cow = p.occupants.length > 0;
+  if (!p.paddock.isGrazing) return { fill: MAP_COLORS.off, text: MAP_TEXT_OFF, dashed: true, cow };
+  if (!condition) return { fill: MAP_COLORS.unknown, text: MAP_TEXT, cow };
+  return { fill: CONDITION_COLORS[condition], text: textOn(CONDITION_COLORS[condition]), caption: conditionLabel(condition), cow };
 }

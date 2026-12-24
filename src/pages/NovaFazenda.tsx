@@ -1,33 +1,36 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FarmMap, type MapShape } from '../components/FarmMap';
+import { SpeciesSelect } from '../components/SpeciesSelect';
+import { Actions, ErrorText, Field, useAction } from '../components/ui';
+import { CopyError, diagnosedCount, looksLikeCopy, readCopy, type CopyFarm } from '../lib/diagnosis/copy';
+import { conditionLabel } from '../lib/diagnosis/diagnosis';
+import { copyPlan, draftsFromCopy, importFromCopy } from '../lib/diagnosis/openFarm';
+import { buildNewFarm, draftCentroid, draftsFromImport, draftTotals, type PaddockDraft } from '../lib/farm/newFarm';
 import { PICK_STYLES } from '../lib/farm/paddockStyle';
-import { ErrorText, Field, useAction } from '../components/ui';
-import { buildNewFarm, draftCentroid, draftsFromImport, draftTotals, SPECIES, type PaddockDraft } from '../lib/farm/newFarm';
-import { nf } from '../lib/format';
+import { nf, plural } from '../lib/format';
+import { distanceKm } from '../lib/geo';
 import { coveredAreaHa, type ExtraReason } from '../lib/kml/extras';
 import { KmlError, type KmlImport } from '../lib/kml/parseKml';
 import { readKml } from '../lib/kml/readKml';
-import { useApp } from '../state/AppContext';
-
-/** Lê os bytes do arquivo escolhido. FileReader funciona em todo navegador de celular. */
-function readBytes(file: File): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result as ArrayBuffer);
-    r.onerror = () => reject(r.error);
-    r.readAsArrayBuffer(file);
-  });
-}
+import { formatBr, todayLocal } from '../lib/lots/dates';
+import { readBytes } from '../lib/readBytes';
+import { useApp, useAppStore } from '../state/AppContext';
+import { bringCopy, type CopyLeft } from '../state/bringCopy';
 
 const EXTRA_TEXT: Record<ExtraReason, string> = {
   contorno: 'Contorno: há piquetes desenhados dentro dele',
   repetido: 'Repetido: já há um polígono igual no mesmo lugar',
 };
 
-/** Abertura de fazenda pelo KML ou KMZ. Tela de escritório: é carregada sob demanda. */
+/** Duas fazendas com o centro mais perto que isto são, quase sempre, a mesma aberta de novo. */
+const SAME_PLACE_KM = 0.3;
+
+/** Abertura de fazenda pelo mapa (KML ou KMZ) ou pela cópia do diagnóstico. Tela de escritório: é carregada sob demanda. */
 export default function NovaFazenda() {
+  const store = useAppStore();
   const createFarm = useApp((s) => s.createFarm);
+  const farms = useApp((s) => s.farms);
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const findMunicipality = useApp((s) => s.findMunicipality);
@@ -38,7 +41,23 @@ export default function NovaFazenda() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [drafts, setDrafts] = useState<PaddockDraft[]>([]);
+  // Cópia do aplicativo de diagnóstico: pode trazer várias fazendas; abre-se uma por vez.
+  const [copy, setCopy] = useState<CopyFarm[]>([]);
+  const [fromCopy, setFromCopy] = useState<CopyFarm | null>(null);
+  /** Nome posto pela cópia, para poder trocar junto com a fazenda sem apagar o que foi digitado. */
+  const autoName = useRef('');
+  /** O que faltou gravar depois de a fazenda já existir. */
+  const [left, setLeft] = useState<CopyLeft | null>(null);
   const { busy, error, setError, run } = useAction();
+
+  const pick = (farm: CopyFarm) => {
+    setFromCopy(farm);
+    setImp(importFromCopy(farm));
+    setDrafts(draftsFromCopy(farm));
+    const suggested = autoName.current;
+    setName((n) => (!n.trim() || n === suggested ? farm.name : n));
+    autoName.current = farm.name;
+  };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -47,15 +66,26 @@ export default function NovaFazenda() {
     setFileError(null);
     setError(null);
     try {
-      const result = await readKml(await readBytes(file));
-      setImp(result);
-      setDrafts(draftsFromImport(result));
+      const bytes = await readBytes(file);
+      if (looksLikeCopy(bytes)) {
+        const list = readCopy(bytes);
+        setCopy(list);
+        pick(list[0]);
+      } else {
+        const result = await readKml(bytes);
+        setCopy([]);
+        setFromCopy(null);
+        setImp(result);
+        setDrafts(draftsFromImport(result));
+      }
       setFileName(file.name);
     } catch (err) {
       setImp(null);
       setDrafts([]);
+      setCopy([]);
+      setFromCopy(null);
       setFileName('');
-      setFileError(err instanceof KmlError ? err.message : 'Não deu para ler o arquivo.');
+      setFileError(err instanceof KmlError || err instanceof CopyError ? err.message : 'Não deu para ler o arquivo.');
     } finally {
       setReading(false);
     }
@@ -64,7 +94,7 @@ export default function NovaFazenda() {
   const patch = (i: number, p: Partial<PaddockDraft>) => setDrafts((list) => list.map((d, k) => (k === i ? { ...d, ...p } : d)));
   const totals = draftTotals(drafts);
   const centroid = useMemo(() => draftCentroid(drafts), [drafts]);
-  const left = drafts.map((d, i) => ({ d, i })).filter((x) => !x.d.include);
+  const out = drafts.map((d, i) => ({ d, i })).filter((x) => !x.d.include);
   // Sobreposição que sobrou depois de tirar contorno e repetido: a soma passa da área coberta.
   const included = drafts.filter((d) => d.include);
   const includedKey = drafts.map((d) => (d.include ? '1' : '0')).join('');
@@ -99,11 +129,63 @@ export default function NovaFazenda() {
       setError(built.error);
       return;
     }
+    let missing: CopyLeft | null = null;
     void run(
-      () => createFarm(built.value),
-      () => navigate('/mapa'),
+      async () => {
+        const r = await createFarm(built.value);
+        if (!r.ok || !fromCopy) return r;
+        // Daqui em diante a fazenda existe: o que falhar não pode levar a abrir outra.
+        missing = await bringCopy(store, copyPlan(fromCopy, drafts, built.value, todayLocal()));
+        setLeft(missing);
+        return r;
+      },
+      () => {
+        if (!missing) navigate('/mapa');
+      },
     );
   };
+
+  // Enquanto grava, a própria fazenda nova já está na lista.
+  const near = centroid && !busy ? farms.find((f) => f.centroid && distanceKm(f.centroid, centroid) < SAME_PLACE_KM) : undefined;
+
+  if (left) {
+    const parts = [left.modules.length ? plural(left.modules.length, 'módulo', 'módulos') : '', left.diagnoses.length ? plural(left.diagnoses.length, 'diagnóstico', 'diagnósticos') : ''].filter(Boolean).join(' e ');
+    return (
+      <section className="card flex flex-col gap-3.5" aria-label="Faltou uma parte">
+        <h1 className="big m-0 text-[26px]">Fazenda aberta, faltou uma parte</h1>
+        <p className="m-0 max-w-[62ch]">
+          <b>{name}</b> já está no app, com os piquetes. {left.modules.length + left.diagnoses.length === 1 ? 'Não entrou' : 'Não entraram'}: <b>{parts}</b>.
+        </p>
+        <ErrorText>{left.error}</ErrorText>
+        {left.diagnoses.length ? <p className="k m-0 max-w-[62ch]">Se for deixar para depois, guarde o arquivo: os diagnósticos também entram por Análise → Diagnóstico → Importar.</p> : null}
+        <Actions>
+          <button
+            type="button"
+            className="btn btn-pri"
+            disabled={busy}
+            onClick={() => {
+              let still: CopyLeft | null = null;
+              void run(
+                async () => {
+                  still = await bringCopy(store, left);
+                  setLeft((cur) => still ?? cur);
+                  return { ok: true as const, value: undefined };
+                },
+                () => {
+                  if (!still) navigate('/mapa');
+                },
+              );
+            }}
+          >
+            {busy ? 'Gravando…' : 'Tentar de novo'}
+          </button>
+          <Link to="/mapa" className="btn">
+            Ir para o mapa
+          </Link>
+        </Actions>
+      </section>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
@@ -119,15 +201,15 @@ export default function NovaFazenda() {
         </Field>
       </section>
 
-      <section className="card flex flex-col gap-3.5" aria-label="Arquivo do mapa">
+      <section className="card flex flex-col gap-3.5" aria-label="Mapa">
         <h2 className="h2">2. Mapa</h2>
-        <Field label="Arquivo KML ou KMZ" hint="Exportado do Google Earth, com os piquetes desenhados como polígono.">
+        <Field label="Arquivo do mapa" hint="KML ou KMZ do Google Earth, com os piquetes desenhados como polígono. Ou a cópia (.json) do PV Diagnóstico, que já traz nomes, capim, módulos e o estado dos pastos.">
           {(id) => (
             <input
               id={id}
               className="in py-2.5 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-onbrand"
               type="file"
-              accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"
+              accept=".kml,.kmz,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/json"
               onChange={(e) => void onFile(e)}
             />
           )}
@@ -139,15 +221,41 @@ export default function NovaFazenda() {
         ) : null}
         <ErrorText>{fileError}</ErrorText>
 
+        {copy.length > 1 && fromCopy ? (
+          <Field label="Fazenda da cópia" hint={`A cópia tem ${copy.length} fazendas. Abra uma por vez.`}>
+            {(id) => (
+              <select id={id} className="in" value={copy.indexOf(fromCopy)} onChange={(e) => pick(copy[Number(e.target.value)])}>
+                {copy.map((f, i) => (
+                  <option key={f.ref} value={i}>
+                    {f.name || 'Sem nome'} ({plural(f.pastures.length, 'área', 'áreas')})
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        ) : null}
+
         {imp ? (
           <>
             <p className="m-0 text-sm" role="status">
               <b>{fileName}</b>: {totals.count} {totals.count === 1 ? 'piquete' : 'piquetes'}, {nf(totals.totalHa, 2)} ha no total
               {imp.waterPoints.length ? `, ${imp.waterPoints.length} ${imp.waterPoints.length === 1 ? 'bebedouro' : 'bebedouros'}` : ''}.
             </p>
-            {left.length ? (
+            {fromCopy ? (
               <p className="note">
-                {left.length === 1 ? 'Um polígono ficou de fora' : `${left.length} polígonos ficaram de fora`} da área (contorno ou desenho repetido). Confira a lista abaixo dos piquetes.
+                Da cópia do diagnóstico vêm também {plural(fromCopy.modules.filter((m) => fromCopy.pastures.some((p) => p.moduleRef === m.ref)).length, 'módulo', 'módulos')} e {plural(diagnosedCount(fromCopy), 'diagnóstico', 'diagnósticos')}.
+                {fromCopy.skipped.diagnoses ? ` ${plural(fromCopy.skipped.diagnoses, 'diagnóstico está', 'diagnósticos estão')} com data impossível e não entra${fromCopy.skipped.diagnoses === 1 ? '' : 'm'}.` : ''}
+              </p>
+            ) : null}
+            {near ? (
+              <p className="note border-warn text-warn">
+                Você já tem uma fazenda neste lugar: <b>{near.name}</b>. Abrir de novo cria uma segunda, sem o histórico.
+                {fromCopy ? ' Para levar só os diagnósticos, abra essa fazenda e use Análise → Diagnóstico → Importar.' : ''}
+              </p>
+            ) : null}
+            {out.length ? (
+              <p className="note">
+                {out.length === 1 ? 'Um polígono ficou de fora' : `${out.length} polígonos ficaram de fora`} da área (contorno ou desenho repetido). Confira a lista abaixo dos piquetes.
               </p>
             ) : null}
             {overlapHa > Math.max(1, 0.03 * totals.totalHa) ? (
@@ -191,21 +299,7 @@ export default function NovaFazenda() {
               </p>
             </div>
             <Field label="Capim de todos">
-              {(id) => (
-                <select
-                  id={id}
-                  className="in"
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) setDrafts((list) => list.map((d) => ({ ...d, species: e.target.value })));
-                  }}
-                >
-                  <option value="">Aplicar a todos…</option>
-                  {SPECIES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              )}
+              {(id) => <SpeciesSelect id={id} value={null} empty="Aplicar a todos…" onChange={(species) => (species ? setDrafts((list) => list.map((d) => ({ ...d, species }))) : undefined)} />}
             </Field>
           </div>
 
@@ -218,13 +312,9 @@ export default function NovaFazenda() {
                 </div>
                 <div className="grid grid-cols-[1fr_1fr] gap-2.5">
                   <input className="in" aria-label={`Nome do piquete ${i + 1}`} value={d.name} onChange={(e) => patch(i, { name: e.target.value })} />
-                  <select className="in" aria-label={`Capim de ${d.name}`} value={d.species ?? ''} onChange={(e) => patch(i, { species: e.target.value || null })}>
-                    <option value="">Capim não informado</option>
-                    {SPECIES.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
+                  <SpeciesSelect label={`Capim de ${d.name}`} value={d.species} onChange={(species) => patch(i, { species })} />
                 </div>
+                {fromCopy ? <CopyLine farm={fromCopy} index={i} /> : null}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
                     <input type="checkbox" className="h-5 w-5 accent-brand" checked={d.grazing} onChange={(e) => patch(i, { grazing: e.target.checked })} />
@@ -238,12 +328,12 @@ export default function NovaFazenda() {
             ))}
           </ul>
 
-          {left.length ? (
-            <details className="rounded-[14px] border border-line2 p-3" open={left.length <= 5}>
-              <summary className="cursor-pointer font-display text-[16px] font-semibold">Ficaram de fora ({left.length})</summary>
+          {out.length ? (
+            <details className="rounded-[14px] border border-line2 p-3" open={out.length <= 5}>
+              <summary className="cursor-pointer font-display text-[16px] font-semibold">Ficaram de fora ({out.length})</summary>
               <p className="k m-0 mt-1 text-xs">Não viram piquete nem somam área.</p>
               <ul className="m-0 mt-2 flex list-none flex-col p-0" aria-label="Fora da área">
-                {left.map(({ d, i }) => (
+                {out.map(({ d, i }) => (
                   <li key={i} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0">
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm">
@@ -302,4 +392,12 @@ export default function NovaFazenda() {
       </section>
     </div>
   );
+}
+
+/** O que veio da cópia para este piquete: módulo e último estado. */
+function CopyLine({ farm, index }: { farm: CopyFarm; index: number }) {
+  const p = farm.pastures[index];
+  const module = farm.modules.find((m) => m.ref === p.moduleRef);
+  const parts = [module?.name, p.diagnosis ? `${conditionLabel(p.diagnosis.condition)} em ${formatBr(p.diagnosis.date)}` : null, p.use].filter(Boolean);
+  return parts.length ? <span className="k text-xs">{parts.join(' · ')}</span> : null;
 }

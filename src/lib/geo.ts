@@ -101,6 +101,12 @@ export function areaWeightedCentroid(rings: readonly (readonly LngLat[])[]): { l
   return { lon: origin[0] + cx / total / ex, lat: origin[1] + cy / total / ny };
 }
 
+/** Distância em km entre dois pontos próximos (alguns km). */
+export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const [x, y] = localProjector([a.lon, a.lat])([b.lon, b.lat]);
+  return Math.hypot(x, y) / 1000;
+}
+
 /** O ponto está dentro do anel? (regra par-ímpar; o anel pode vir fechado ou não) */
 export function pointInRing(point: LngLat, ring: readonly (readonly [number, number])[]): boolean {
   const [x, y] = point;

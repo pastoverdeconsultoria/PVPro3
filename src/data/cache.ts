@@ -48,6 +48,21 @@ export const cache = {
   loadFarm(userId: string, farmId: string): Snapshot<FarmData> | null {
     return read(key(userId, `farm:${farmId}`));
   },
+  /**
+   * Apaga do aparelho a cópia das fazendas que saíram da lista do servidor
+   * (acesso retirado). A fila de registros não enviados fica, como no Sair.
+   */
+  keepOnlyFarms(userId: string, farmIds: readonly string[]) {
+    try {
+      const mine = key(userId, 'farm:');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k?.startsWith(mine) && !farmIds.includes(k.slice(mine.length))) localStorage.removeItem(k);
+      }
+    } catch {
+      /* nada a fazer */
+    }
+  },
   saveLastFarm(userId: string, farmId: string | null) {
     if (farmId) write(key(userId, 'last'), farmId);
     else {

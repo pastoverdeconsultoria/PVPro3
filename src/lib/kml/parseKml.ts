@@ -85,7 +85,7 @@ function parseCoordinates(text: string): LngLat[] {
 const same = (a: LngLat, b: LngLat) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
 
 /** Tira vértices repetidos em sequência e o fechamento (último igual ao primeiro). */
-function cleanRing(points: LngLat[]): LngLat[] {
+export function cleanRing(points: LngLat[]): LngLat[] {
   const ring: LngLat[] = [];
   for (const p of points) {
     if (!ring.length || !same(ring[ring.length - 1], p)) ring.push(p);

@@ -10,9 +10,6 @@ import {
 import type { Result } from '../lots/changes';
 import { cleanPaddockName } from './names';
 
-/** Capins oferecidos na abertura. O Tb do modelo de projeção depende do capim (decumbens e humidícola: 15,5 °C). */
-export const SPECIES = ['Marandu', 'Mombaça', 'Tanzânia', 'Decumbens', 'Humidícola', 'Piatã', 'Tamani', 'Zuri', 'Outro'] as const;
-
 /** Um polígono do arquivo, com o que o usuário pode ajustar antes de abrir a fazenda. */
 export interface PaddockDraft {
   source: ImportedPaddock;
@@ -53,7 +50,7 @@ export function buildNewFarm(
 ): Result<NewFarm> {
   const name = input.name.trim();
   if (!name) return { ok: false, error: 'Dê um nome à fazenda.' };
-  if (!input.drafts.length) return { ok: false, error: 'Escolha o arquivo KML ou KMZ da fazenda.' };
+  if (!input.drafts.length) return { ok: false, error: 'Escolha o arquivo do mapa da fazenda.' };
   const drafts = input.drafts.filter((d) => d.include);
   if (!drafts.some((d) => d.grazing)) return { ok: false, error: 'Marque pelo menos um piquete como pastejo.' };
 

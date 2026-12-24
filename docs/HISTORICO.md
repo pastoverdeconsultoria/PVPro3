@@ -243,3 +243,16 @@ Pedido do Lucas depois da revisão do app: "Faça tudo que achar melhor". Sem mu
 - **GMD:** era a diferença de duas médias. Animal leve entrando no lote fazia o GMD cair sem ninguém emagrecer. Agora desconta a mistura; **lotes com movimento entre pesagens mudam de número**.
 - **Novos:** peso na venda, produção em @/ha, cabeças que cabem por mês, relatório mensal em PDF, planilhas em CSV.
 - Não testado em Android real nem com fazenda real.
+
+## Acesso, caderno e diagnóstico das pastagens (24 dez 2026)
+
+Pedidos do Lucas: "Vamos integrar o pvdiagnostico. O que acha?", "Preciso de uma revisão de segurança tb" e, diante das duas propostas, "Faça tudo".
+
+**Acesso e registros.** Uma migração nova (`20261223120000_acesso_e_diagnostico.sql`) reforça as regras no banco: a última decisão do dono sobre quem tem acesso é a que vale; o link do caderno saiu da tabela da fazenda para uma só dele e muda sozinho quando alguém perde o acesso completo; quem tem leitura + campo mexe só na chuva que ele mesmo anotou; data e peso impossíveis são recusados; reenviar uma chuva cuja resposta se perdeu não duplica nem dá erro. No app: "apagado" só aparece quando o banco apagou mesmo; fazenda retirada sai do aparelho; bibliotecas com aviso atualizadas (`npm audit` zerado; React Router 6 → 7).
+
+**Diagnóstico pela cópia, e não por ligação direta entre os bancos.** O PV Diagnóstico guarda tudo no aparelho e exporta uma cópia em JSON. Ligar os dois exigiria login e servidor naquele app, para um dado que muda a cada visita, não a cada dia. A cópia já traz mapa, nomes, capim, módulos e estado dos pastos, e o consultor já a gera. O outro aplicativo não mudou.
+
+- **Pasto pela posição, não pelo nome.** Em 81 mapas reais, os 864 pastos acharam o piquete certo, sem nenhum repetido. Dos 160 arquivos testados, os 136 que têm polígono foram lidos igual pelos dois aplicativos, com área diferente em no máximo 0,0028%.
+- **Descanso de pasto vedado:** sem gado voltando, não havia intervalo para medir, e o pasto fechado há meses aparecia "sem medida". O descanso em andamento passou a contar quando já é mais longo que a média do pasto, ou que 30 dias.
+- **Cores do estado** partiram das do PV Diagnóstico e mudaram um pouco: as originais se confundiam para daltônicos e o amarelo e o verde brigavam com a letra. O estado vai escrito no piquete, então a cor nunca é a única pista.
+- Não testado: cópia exportada por um celular de verdade (o formato foi conferido com o código do PV Diagnóstico) e banco em produção com o SQL novo.

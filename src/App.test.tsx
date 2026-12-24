@@ -99,7 +99,7 @@ describe('abertura de fazenda pelo KML', () => {
 
     await user.type(await screen.findByLabelText('Nome da fazenda', undefined, LAZY_WAIT), 'Fazenda Teste');
     const file = new File([exampleKml()], 'fazenda.kml', { type: 'application/vnd.google-earth.kml+xml' });
-    await user.upload(screen.getByLabelText('Arquivo KML ou KMZ'), file);
+    await user.upload(screen.getByLabelText('Arquivo do mapa'), file);
 
     const resumo = await screen.findByText(/13 piquetes/);
     expect(resumo.textContent).toMatch(/fazenda\.kml: 13 piquetes, [\d.,]+ ha no total, 6 bebedouros\./);
@@ -124,10 +124,10 @@ describe('abertura de fazenda pelo KML', () => {
     await store.getState().init();
     open('/fazendas/nova');
     await user.type(await screen.findByLabelText('Nome da fazenda', undefined, LAZY_WAIT), 'X');
-    await user.upload(screen.getByLabelText('Arquivo KML ou KMZ'), new File(['isto não é um mapa'], 'nota.kml'));
+    await user.upload(screen.getByLabelText('Arquivo do mapa'), new File(['isto não é um mapa'], 'nota.kml'));
     expect((await screen.findByRole('alert')).textContent).toBe('Arquivo KML inválido.');
     await user.click(screen.getByRole('button', { name: 'Abrir fazenda' }));
-    expect(screen.getAllByRole('alert').some((a) => a.textContent === 'Escolha o arquivo KML ou KMZ da fazenda.')).toBe(true);
+    expect(screen.getAllByRole('alert').some((a) => a.textContent === 'Escolha o arquivo do mapa da fazenda.')).toBe(true);
     expect(be.calls).not.toContain('createFarm');
   });
 });

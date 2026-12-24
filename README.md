@@ -6,7 +6,7 @@ Leia primeiro o `CLAUDE.md`: definições de lotação, regras de trabalho, deci
 
 ## Colocar para funcionar
 
-1. **Banco (uma vez cada arquivo, na ordem):** no Supabase, abra **SQL Editor**, cole o conteúdo inteiro de `supabase/migrations/20261115120000_base.sql` e clique em **Run**. Depois faça o mesmo com `supabase/migrations/20261116120000_caderno.sql` e com `supabase/migrations/20261117120000_adubacao_membros.sql`. Sem o segundo, o app abre sem caderno e sem chuva; sem o terceiro, sem adubação e sem dar acesso a outras contas. Em todos os casos a tela avisa o que falta. O arquivo `supabase/pendentes.sql` junta o segundo e o terceiro, para rodar de uma vez.
+1. **Banco:** num projeto novo, abra o **SQL Editor** do Supabase e rode cada arquivo de `supabase/migrations/`, inteiro, uma vez e na ordem do nome. No banco que já está no ar falta só `supabase/pendentes.sql`: cole o arquivo inteiro e clique em **Run**. Sem as tabelas novas o app abre e a tela avisa o que falta.
 2. **Chaves:** em **Project Settings → API**, copie o **Project URL** e a chave **anon / publishable**. Nunca use a chave `service_role`.
 3. **No computador:** copie `.env.example` para `.env.local` e preencha as duas variáveis.
 4. **Na Vercel:** em **Settings → Environment Variables**, crie `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os mesmos valores e publique de novo (Deployments → Redeploy).
@@ -35,10 +35,11 @@ O service worker só existe no build. Para testar instalação e uso sem sinal, 
 - `src/state/`: estado do app (conta, fazenda aberta, gravações). Toda gravação é conferida antes de ir ao servidor.
 - `src/lib/lots/`: núcleo do lote, em TypeScript puro. `deriveLot` recalcula cabeças, peso, estadias e onde o lote está a partir do histórico; `planMove` monta saída e entrada de uma mudança; `gmd.ts` é a única conta de GMD do app.
 - `src/lib/calc/`: o cálculo de lotação. `supplement.ts` é a regra do suplemento (um arquivo só, para trocar de regra); `occupancy.ts` corta as estadias em trechos, soma UA-dia e monta os períodos de pastejo do piquete; `analysis.ts` dá a lotação no período, por piquete e por mês.
-- `src/lib/climate/`: clima pelo centroide. `openMeteo.ts` busca o histórico ERA5 e a previsão e guarda no aparelho; `water.ts` calcula a evapotranspiração (Hargreaves-Samani), o balanço hídrico e os cenários de chuva tirados do histórico real.
+- `src/lib/climate/`: clima pelo centroide. `openMeteo.ts` busca o histórico ERA5 e a previsão e guarda no aparelho; `water.ts` faz o balanço hídrico diário, com a ET0 FAO-56 do Open-Meteo, e os cenários de chuva tirados do histórico real.
 - `src/lib/calc/projection.ts`: projeção de capacidade de suporte, M calibrado e conta inversa de N, portados do simulador.
 - `src/lib/farm/`: situação de hoje da fazenda (ocupação, descanso, lotação instantânea e global), módulos e abertura de fazenda.
 - `src/lib/kml/` e `src/lib/geo.ts`: leitor de KML e KMZ, área em hectares pelo elipsoide WGS84 e centroide.
+- `src/lib/diagnosis/`: diagnóstico das pastagens. `copy.ts` lê a cópia do PV Diagnóstico, `match.ts` acha o piquete pela posição no mapa, `openFarm.ts` monta a fazenda a partir da cópia e `analysis.ts` cruza o estado do pasto com lotação e descanso.
 - `src/lib/notebook/queue.ts`: fila do caderno no aparelho do vaqueiro. Guarda o relato antes de tentar enviar, envia na ordem e não duplica.
 - `src/pages/CadernoPublico.tsx`: a página do link `/c/<token>`, sem login. `src/pages/Caderno.tsx`: a caixa de revisão do consultor.
 - `src/pages/`: Painel, Mapa, Módulos, Rebanho, Clima e Caderno vão no pacote principal. Análise e a abertura de fazenda por KML são carregadas sob demanda, com limite de 8 s e "tentar de novo".
@@ -47,11 +48,12 @@ O service worker só existe no build. Para testar instalação e uso sem sinal, 
 
 ## Testes
 
-- `src/data/db.test.ts` e `src/data/caderno.db.test.ts` rodam as migrações num Postgres de verdade dentro do teste (PGlite), imitando os papéis e as permissões padrão do Supabase, e provam as regras de acesso, inclusive que o anônimo só chama as duas funções do link.
+- `src/data/db.test.ts`, `caderno.db.test.ts`, `acesso.db.test.ts` e `diagnostico.db.test.ts` rodam as migrações num Postgres de verdade dentro do teste (PGlite), imitando os papéis e as permissões padrão do Supabase, e provam as regras de acesso, inclusive que o anônimo só chama as duas funções do link.
 - `src/lib/climate/climate.test.ts` confere evapotranspiração, cenários, balanço hídrico, projeção e dose de N com um clima inventado e com clima fabricado à mão. `src/state/outbox.test.ts` cobre o registro sem sinal do consultor.
 - `src/Caderno.test.tsx` cobre o caderno de ponta a ponta: vaqueiro com e sem sinal, consultor conferindo e lançando, chuva.
 - `src/App.test.tsx` usa o app inteiro com o banco em memória: entrar, abrir fazenda por KML, mover lote, pesar, apagar e desfazer, montar módulo.
-- A ligação com o Supabase de verdade (`supabaseRepo.ts`) não tem teste automático: só é exercitada com um projeto real.
+- `src/data/supabaseRepo.test.ts` troca a rede por respostas iguais às do Supabase, com e sem as tabelas novas. Com o projeto real não há teste automático.
+- `src/Diagnostico.test.tsx` abre fazenda pela cópia, importa, desfaz, apaga e confere o antes e depois.
 
 ## Estado
 
@@ -67,4 +69,6 @@ Também: fila de trocas no Painel, transferência de animais entre lotes, renome
 
 O mapa tem zoom (botões e pinça) e arrasto. No histórico do lote dá para corrigir a data de um registro: o antigo é apagado de forma suave e um novo entra, com as duas pontas de uma mudança ou transferência indo juntas.
 
-Ainda não existe: reimportar o KML ou redesenhar piquete, excluir fazenda (os dois precisam de mudança no banco), corrigir outro campo de um registro além da data (é apagar e lançar de novo) e imagem de satélite no mapa. No app do consultor, sem sinal ele abre e mostra a última cópia, mas não grava: a fila offline existe só no caderno do vaqueiro.
+Diagnóstico das pastagens (dezembro de 2026): a fazenda pode nascer da cópia do PV Diagnóstico, e cada visita nova é importada com data, para comparar antes e depois e cruzar com a lotação e o descanso.
+
+Ainda não existe: reimportar o KML ou redesenhar piquete, excluir fazenda (os dois precisam de mudança no banco), corrigir outro campo de um registro além da data (é apagar e lançar de novo) e imagem de satélite no mapa.

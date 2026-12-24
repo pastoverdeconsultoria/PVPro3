@@ -215,7 +215,7 @@ describe('projeção de capacidade de suporte', () => {
   // Fazenda de exemplo com clima fabricado à mão, para as contas saírem exatas.
   function setup(over: Partial<MonthClimate> = {}) {
     const nf = exampleNewFarm();
-    const data: FarmData = { farm: nf.farm, paddocks: nf.paddocks, waterPoints: [], lots: [], modules: [], compositions: [], events: [], reports: [], rain: [], fertilizations: [] };
+    const data: FarmData = { farm: nf.farm, paddocks: nf.paddocks, waterPoints: [], lots: [], modules: [], compositions: [], events: [], reports: [], rain: [], fertilizations: [], diagnoses: [] };
     const month = (k: number): MonthClimate => ({ k, ...monthOffset(TODAY, k), days: 30, rain: 100, T: 30, etp: 120, etr: 120, FH: 1, members: 10, incomplete: false, ...over });
     const climate = [0, 1, 2].map(() => new Map(Array.from({ length: 36 }, (_, i) => [i - 24, month(i - 24)] as [number, MonthClimate])));
     const p = (name: string) => nf.paddocks.find((x) => x.name === name)!;

@@ -37,7 +37,7 @@ describe('cadastro pelo KML com contorno', () => {
       </AppProvider>,
     );
     await user.type(await screen.findByLabelText('Nome da fazenda', undefined, LAZY_WAIT), 'Fazenda Contorno');
-    await user.upload(screen.getByLabelText('Arquivo KML ou KMZ'), new File([outlineKml('Perímetro')], 'f.kml'));
+    await user.upload(screen.getByLabelText('Arquivo do mapa'), new File([outlineKml('Perímetro')], 'f.kml'));
     await screen.findByText(/4 piquetes/);
     return user;
   }

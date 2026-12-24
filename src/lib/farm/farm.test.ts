@@ -27,7 +27,7 @@ function farm(): FarmData & { p: (name: string) => string } {
     events: [],
     reports: [],
     rain: [],
-    fertilizations: [],
+    fertilizations: [], diagnoses: [],
     p: (name) => nf.paddocks.find((x) => x.name === name)!.id,
   };
 }

@@ -12,7 +12,6 @@ import {
   rainToPayload,
   reportPatchToRow,
   rowToEvent,
-  rowToFarm,
   rowToRain,
   rowToReport,
 } from './rows';
@@ -78,7 +77,7 @@ beforeAll(async () => {
     const inicio: LotEvent = { id: uuid(), lotId: lote.id, date: await dayOffset(-40), type: 'inicio', heads: 100, weightKg: 300, category: 'Recria' };
     const entrada: LotEvent = { id: uuid(), lotId: lote.id, date: await dayOffset(-10), type: 'piquete_entrada', paddockId: faz.paddocks[0].id };
     await db.query('select public.create_lot($1::jsonb, $2::jsonb)', [JSON.stringify(lotToPayload(lote)), JSON.stringify([inicio, entrada].map((e) => eventToPayload(faz.farm.id, e)))]);
-    token = (await db.query<R>(`select ${COLS.farms} from public.farms`)).rows.map(rowToFarm)[0].shareToken!;
+    token = (await db.query<R>(`select ${COLS.farm_links} from public.farm_links`)).rows[0].token;
   });
   await as(db, bruno, () => createFarm(outra));
 }, 60_000);
@@ -94,7 +93,7 @@ describe('link público (anônimo)', () => {
       });
       // Nada de área, peso, categoria ou token na resposta.
       const raw = JSON.stringify((await db.query<R>('select public.notebook_context($1) as c', [token])).rows[0].c);
-      expect(raw).not.toMatch(/area|weight|category|share_token|farm_id/);
+      expect(raw).not.toMatch(/area|weight|category|token|farm_id/);
     });
   });
 
@@ -116,7 +115,7 @@ describe('link público (anônimo)', () => {
         { ...base, id: uuid(), type: 'animais_saida', heads: 30, reason: 'venda' },
       ];
       await db.query('select public.create_lot($1::jsonb, $2::jsonb)', [JSON.stringify(lotToPayload(vazio)), JSON.stringify(events.map((e) => eventToPayload(grande.farm.id, e)))]);
-      t = (await db.query<R>('select share_token from public.farms where id = $1', [grande.farm.id])).rows[0].share_token;
+      t = (await db.query<R>('select token from public.farm_links where farm_id = $1', [grande.farm.id])).rows[0].token;
     });
     await as(db, null, async () => {
       const c = (await context(t))!;
@@ -138,7 +137,7 @@ describe('link público (anônimo)', () => {
 
   it('continua sem ler nem gravar tabela nenhuma diretamente', async () => {
     await as(db, null, async () => {
-      for (const t of ['field_reports', 'rain_records', 'farms', 'lots', 'paddocks']) {
+      for (const t of ['field_reports', 'rain_records', 'farms', 'farm_links', 'lots', 'paddocks']) {
         expect(await errorOf(() => count(t)), t).toMatch(/permission denied/);
       }
       expect(await errorOf(() => db.query('insert into public.field_reports (id, farm_id, kind, report_date, mm) values ($1, $2, $3, $4, 1)', [uuid(), faz.farm.id, 'chuva', hoje]))).toMatch(/permission denied/);
@@ -224,7 +223,7 @@ describe('membro da fazenda', () => {
       const chuva = (await reports()).find((r) => r.kind === 'chuva' && r.status === 'novo')!;
       const rain = { id: uuid(), date: chuva.date, mm: chuva.mm!, note: null };
       const launch = () => db.query<R>(`select ${COLS.rain_records} from public.record_rain($1::jsonb, $2, $3)`, [JSON.stringify(rainToPayload(faz.farm.id, rain)), false, chuva.id]);
-      expect((await launch()).rows.map(rowToRain)).toEqual([{ ...rain, reportId: chuva.id }]);
+      expect((await launch()).rows.map(rowToRain)).toEqual([{ ...rain, reportId: chuva.id, author: ana }]);
       expect(await errorOf(() => db.query('select public.record_rain($1::jsonb, $2, $3)', [JSON.stringify(rainToPayload(faz.farm.id, { ...rain, id: uuid() })), false, chuva.id]))).toMatch(/já foi lançado ou descartado/);
       expect(await count('rain_records')).toBe(1);
 

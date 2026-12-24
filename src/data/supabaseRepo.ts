@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { LotEvent } from '../lib/lots/types';
 import {
   COLS,
+  diagnosisToPayload,
   eventToPayload,
   fertilizationToRow,
   jsonToNotebookContext,
@@ -13,6 +14,7 @@ import {
   rainToPayload,
   reportPatchToRow,
   rowToComposition,
+  rowToDiagnosis,
   rowToEvent,
   rowToFarm,
   rowToFertilization,
@@ -31,12 +33,13 @@ export const RECOVERY_PARAM = 'senha';
 
 /** Espera máxima pela resposta do servidor (CLAUDE.md: 8 s), para a cópia salva poder entrar. */
 export const TIMEOUT_MS = 8000;
-/** A abertura de fazenda envia o mapa inteiro; em sinal fraco o envio sozinho passa de 8 s. */
+/** A abertura de fazenda envia o mapa inteiro, e a importação, todos os diagnósticos; em sinal fraco o envio sozinho passa de 8 s. */
 const UPLOAD_TIMEOUT_MS = 45_000;
+const UPLOADS = /\/rpc\/(create_farm|record_diagnoses)/;
 /** O PostgREST corta a resposta em 1000 linhas sem avisar. */
 const PAGE = 1000;
-
-
+const IDS_PER_CALL = 100;
+const NOT_YOURS = 'Esse registro foi feito por outra pessoa. Só quem registrou, ou o consultor, pode mexer nele.';
 
 /**
  * `fetch` com limite de tempo até o servidor começar a responder. O relógio para
@@ -44,7 +47,7 @@ const PAGE = 1000;
  */
 function timedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  const limit = url.includes('/rpc/create_farm') ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS;
+  const limit = UPLOADS.test(url) ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS;
   const ctrl = new AbortController();
   const outer = init?.signal;
   if (outer) {
@@ -123,6 +126,25 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
   const check = (error: unknown, doing: string) => {
     if (error) throw toRepoError(error, doing);
   };
+  /**
+   * O banco ignora, sem avisar, a alteração numa linha que a conta não pode
+   * mexer. Sem conferir quantas linhas mudaram, a tela diria "apagado" para um
+   * registro que continua lá.
+   */
+  const checkChanged = (rows: unknown[] | null, expected: number) => {
+    if ((rows?.length ?? 0) < expected) throw new RepoError(NOT_YOURS);
+  };
+  /** Link do caderno. O banco só entrega a quem tem acesso completo; para os outros volta vazio. */
+  const readShareToken = async (farmId: string, doing: string): Promise<string | null> => {
+    const { data, error } = await client.from('farm_links').select(COLS.farm_links).eq('farm_id', farmId).maybeSingle();
+    if (!error) return (data as { token?: string } | null)?.token ?? null;
+    const err = toRepoError(error, doing);
+    if (!err.schemaMissing) throw err;
+    // Banco sem a migração de dezembro de 2026: o link ainda está na tabela da fazenda.
+    const old = await client.from('farms').select('share_token').eq('id', farmId).maybeSingle();
+    check(old.error, doing);
+    return (old.data as { share_token?: string } | null)?.share_token ?? null;
+  };
 
   return {
     listFarms: () =>
@@ -144,6 +166,7 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
         // rodada, a fazenda abre normalmente, só sem caderno e sem chuva.
         let notebookReady = true;
         let fertilizationReady = true;
+        let diagnosesReady = true;
         const optional = (rows: Promise<Record<string, unknown>[]>, missing: () => void = () => (notebookReady = false)) =>
           rows.catch((e) => {
             if (!(e instanceof RepoError) || !e.schemaMissing) throw e;
@@ -158,7 +181,7 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
           if (err.schemaMissing) return null;
           throw err;
         })();
-        const [farm, paddocks, water, lots, modules, compositions, events, reports, rain, fertilizations, role] = await Promise.all([
+        const [farm, paddocks, water, lots, modules, compositions, events, reports, rain, fertilizations, diagnoses, role, shareToken] = await Promise.all([
           client.from('farms').select(COLS.farms).eq('id', farmId).maybeSingle(),
           fetchAll(() => live('paddocks').order('sort').order('id'), doing),
           fetchAll(() => live('water_points').order('id'), doing),
@@ -174,12 +197,15 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
           optional(fetchAll(() => live('field_reports').order('created_at').order('id'), doing)),
           optional(fetchAll(() => live('rain_records').order('rain_date').order('id'), doing)),
           optional(fetchAll(() => live('fertilizations').order('applied_on').order('id'), doing), () => (fertilizationReady = false)),
+          optional(fetchAll(() => live('paddock_diagnoses').order('diagnosed_on').order('id'), doing), () => (diagnosesReady = false)),
           myRole,
+          readShareToken(farmId, doing),
         ]);
         check(farm.error, doing);
         if (!farm.data) throw new RepoError('Fazenda não encontrada ou sua conta não tem acesso a ela.');
         return {
-          farm: rowToFarm(farm.data),
+          // Quem tem só leitura não fica com o link, nem na cópia do aparelho.
+          farm: { ...rowToFarm(farm.data), shareToken: role === 'viewer' ? null : shareToken },
           paddocks: paddocks.map(rowToPaddock),
           waterPoints: water.map(rowToWaterPoint),
           lots: lots.map(rowToLot),
@@ -191,6 +217,8 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
           notebookReady,
           fertilizations: fertilizations.map(rowToFertilization),
           fertilizationReady,
+          diagnoses: diagnoses.map(rowToDiagnosis),
+          diagnosesReady,
           myRole: role,
         };
       }),
@@ -241,8 +269,9 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
     setEventsDeleted: (eventIds, deletedAt) =>
       run('alterar o registro', async () => {
         // Uma instrução só: saída e entrada ligadas mudam juntas ou não mudam.
-        const { error } = await client.from('lot_events').update({ deleted_at: deletedAt }).in('id', eventIds);
+        const { data, error } = await client.from('lot_events').update({ deleted_at: deletedAt }).in('id', eventIds).select('id');
         check(error, 'alterar o registro');
+        checkChanged(data, eventIds.length);
       }),
 
     setLotDeleted: (lotId, deletedAt) =>
@@ -309,9 +338,12 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
 
     setRainDeleted: (rainId, deletedAt) =>
       run('alterar a chuva', async () => {
-        const { error } = await client.from('rain_records').update({ deleted_at: deletedAt }).eq('id', rainId);
+        const { data, error } = await client.from('rain_records').update({ deleted_at: deletedAt }).eq('id', rainId).select('id');
         check(error, 'alterar a chuva');
+        checkChanged(data, 1);
       }),
+
+    shareToken: (farmId) => run('ler o link', () => readShareToken(farmId, 'ler o link')),
 
     rotateShareToken: (farmId) =>
       run('trocar o link', async () => {
@@ -330,6 +362,24 @@ export function createSupabaseRepo(client: SupabaseClient): Repo {
       run('alterar a adubação', async () => {
         const { error } = await client.from('fertilizations').update({ deleted_at: deletedAt }).eq('id', fertilizationId);
         check(error, 'alterar a adubação');
+      }),
+
+    recordDiagnoses: (farmId, diagnoses) =>
+      run('gravar os diagnósticos', async () => {
+        const { data, error } = await client.rpc('record_diagnoses', { p_farm: farmId, p_diagnoses: diagnoses.map(diagnosisToPayload) });
+        check(error, 'gravar os diagnósticos');
+        return Number(data ?? 0);
+      }),
+
+    setDiagnosesDeleted: (diagnosisIds, deletedAt) =>
+      run('alterar os diagnósticos', async () => {
+        // Em partes: a lista de ids vai no endereço da chamada, que tem limite de tamanho.
+        for (let i = 0; i < diagnosisIds.length; i += IDS_PER_CALL) {
+          const ids = diagnosisIds.slice(i, i + IDS_PER_CALL);
+          const { data, error } = await client.from('paddock_diagnoses').update({ deleted_at: deletedAt }).in('id', ids).select('id');
+          check(error, 'alterar os diagnósticos');
+          checkChanged(data, ids.length);
+        }
       }),
 
     renameFarm: (farmId, patch) =>

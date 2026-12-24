@@ -1,6 +1,7 @@
 import { createMemoryBackend } from './memoryRepo';
 import { fakeClimateApi } from '../test/climateFixture';
 import { exampleNewFarm } from '../test/fixtures';
+import type { Diagnosis, PastureCondition } from '../lib/diagnosis/diagnosis';
 import { todayLocal } from '../lib/lots/dates';
 import { createAppStore } from '../state/store';
 
@@ -68,6 +69,22 @@ export async function demoBackend() {
   await s().addRain({ date: day(9), mm: 0 }, 'somar');
   await s().refreshReports();
   for (const name of ['P05', 'P06', 'P07', 'P08']) await s().addFertilization({ paddockId: pid(name), date: day(13), nKgHa: 40 });
+  // Diagnóstico: duas visitas, a segunda só em parte dos piquetes. O P12 fica sem nenhuma.
+  const none = { broadleaf: null, shrubs: null, cabeca: null, capeta: null, tiririca: null };
+  const seen = (name: string, back: number, condition: PastureCondition, more: Partial<Diagnosis> = {}): Diagnosis => ({
+    id: crypto.randomUUID(), paddockId: pid(name), date: day(back), at: `${day(back)}T13:00:00.000Z`, condition, species: null, weeds: none, note: null, position: null, ...more,
+  });
+  await s().addDiagnoses([
+    ...(['degradado', 'muito_falhado', 'falhas_pontuais', 'bem_formado', 'falhas_pontuais', 'bem_formado', 'bem_formado', 'muito_falhado', 'degradado', 'falhas_pontuais', 'bem_formado'] as const).map((c, i) =>
+      seen(`P${String(i + 1).padStart(2, '0')}`, 45, c, c === 'degradado' ? { weeds: { ...none, capeta: 'muito_infestado', broadleaf: 'importante' }, note: 'cupim no alto e sinal de erosão perto da porteira' } : {}),
+    ),
+    seen('P01', 3, 'falhas_pontuais', { weeds: { ...none, capeta: 'importante', broadleaf: 'moderado' }, note: 'fechou bem depois do descanso' }),
+    seen('P02', 3, 'degradado', { weeds: { ...none, tiririca: 'importante' } }),
+    seen('P05', 3, 'falhas_pontuais'),
+    seen('P08', 3, 'bem_formado'),
+  ]);
   console.info('Demonstração: link do caderno em', `${window.location.origin}/c/${token}?demo`);
+  // Pelo console dá para simular falta de sinal e banco sem tabela: `demo.be.setOffline(true)`.
+  Object.assign(window, { demo: { be, store } });
   return { store, notebook: be.notebook };
 }

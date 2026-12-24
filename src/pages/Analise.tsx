@@ -4,10 +4,15 @@ import { differs } from '../lib/farm/farmView';
 import { monthLabel } from '../lib/farm/rain';
 import { nf } from '../lib/format';
 import { formatBr } from '../lib/lots/dates';
+import { AnalysisHeader, Bar } from '../components/analysisUi';
 import { ProductionCard } from '../components/ProductionCard';
 import { ReportsCard } from '../components/ReportsCard';
 import { useFarmView } from '../state/AppContext';
+import { Diagnostico } from './Diagnostico';
 import { Projecao } from './Projecao';
+
+const TABS = { historico: 'Histórico', diagnostico: 'Diagnóstico', projecao: 'Projeção' } as const;
+type Tab = keyof typeof TABS;
 
 /**
  * Análise: a lotação no período (anual, quando houver um ano de registro), por
@@ -15,17 +20,17 @@ import { Projecao } from './Projecao';
  * cartão do piquete no mapa mostra só a situação atual. Tela de escritório.
  */
 export default function Analise() {
-  const [tab, setTab] = useState<'historico' | 'projecao'>('historico');
+  const [tab, setTab] = useState<Tab>('historico');
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
-      <div className="flex gap-2" role="group" aria-label="Histórico ou projeção">
-        {(['historico', 'projecao'] as const).map((t) => (
+      <div className="flex gap-2" role="group" aria-label="Partes da análise">
+        {(Object.keys(TABS) as Tab[]).map((t) => (
           <button key={t} type="button" className={`chip min-h-[44px] cursor-pointer ${tab === t ? 'chip-on' : 'bg-transparent'}`} aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {t === 'historico' ? 'Histórico' : 'Projeção'}
+            {TABS[t]}
           </button>
         ))}
       </div>
-      {tab === 'historico' ? <Historico /> : <Projecao />}
+      {tab === 'historico' ? <Historico /> : tab === 'diagnostico' ? <Diagnostico /> : <Projecao />}
     </div>
   );
 }
@@ -39,7 +44,7 @@ function Historico() {
   if (a.empty) {
     return (
       <div className="flex flex-col gap-5">
-        <Header lead="Lotação no período, por mês e por piquete." />
+        <AnalysisHeader lead="Lotação no período, por mês e por piquete." />
         <section className="card flex flex-col gap-2.5">
           <h2 className="h2">Sem histórico ainda</h2>
           <p className="k m-0 max-w-[62ch]">A análise nasce das movimentações de gado. Ela aparece depois da primeira entrada de um lote num piquete.</p>
@@ -80,7 +85,7 @@ function Historico() {
 
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
-      <Header lead={`${formatBr(a.from)} a ${formatBr(a.to)} · ${a.days} ${a.days === 1 ? 'dia' : 'dias'} · lotação = UA-dia ÷ área ÷ dias do período`} />
+      <AnalysisHeader lead={`${formatBr(a.from)} a ${formatBr(a.to)} · ${a.days} ${a.days === 1 ? 'dia' : 'dias'} · lotação = UA-dia ÷ área ÷ dias do período`} />
 
       {/* No computador o número fica à esquerda e a composição dele à direita, para o cartão não sobrar vazio. */}
       <section aria-label="Lotação global no período" className="grid gap-5 hero p-5 desk:grid-cols-[minmax(260px,1fr)_2fr] desk:items-center desk:gap-8 desk:p-6">
@@ -227,25 +232,6 @@ function Historico() {
         </p>
       </section>
 
-    </div>
-  );
-}
-
-function Header({ lead }: { lead: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <h1 className="big m-0 text-[30px] desk:text-[34px]">Análise</h1>
-      <p className="k m-0">{lead}</p>
-    </div>
-  );
-}
-
-function Bar({ fraction, tone, mark }: { fraction: number; tone: 'brand' | 'ramp' | 'warn'; mark?: number }) {
-  const color = tone === 'brand' ? 'bg-brand' : tone === 'warn' ? 'bg-warn' : 'bg-ramp-3';
-  return (
-    <div className="relative h-2 rounded-full bg-line" aria-hidden="true">
-      <i className={`absolute inset-y-0 left-0 rounded-full ${color}`} style={{ width: `${Math.min(100, Math.max(0, fraction * 100))}%` }} />
-      {mark != null ? <i className="absolute -inset-y-0.5 w-0.5 bg-text" style={{ left: `${Math.min(100, Math.max(0, mark * 100))}%` }} /> : null}
     </div>
   );
 }

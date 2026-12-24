@@ -254,6 +254,8 @@ function EditSheet({ r, fv, onClose }: { r: FieldReport; fv: FarmScreenData; onC
 
 function ShareLink({ token, farmName }: { token: string | null; farmName: string }) {
   const rotate = useApp((s) => s.rotateShareToken);
+  const linkChanged = useApp((s) => s.linkChanged);
+  const dismissLinkChanged = useApp((s) => s.dismissLinkChanged);
   const [copied, setCopied] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { busy, error, setError, run } = useAction();
@@ -272,6 +274,7 @@ function ShareLink({ token, farmName }: { token: string | null; farmName: string
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      dismissLinkChanged();
       setTimeout(() => setCopied(false), 2500);
     } catch {
       setError('Não deu para copiar. Toque no endereço e copie à mão.');
@@ -280,6 +283,7 @@ function ShareLink({ token, farmName }: { token: string | null; farmName: string
   const share = async () => {
     try {
       await navigator.share({ title: `Caderno da ${farmName}`, text: 'Anote aqui chuva e mudança de gado:', url });
+      dismissLinkChanged();
     } catch {
       /* compartilhamento cancelado */
     }
@@ -288,6 +292,11 @@ function ShareLink({ token, farmName }: { token: string | null; farmName: string
   return (
     <section className="card flex flex-col gap-3" aria-label="Link da equipe">
       <h2 className="h2">Link da equipe</h2>
+      {linkChanged ? (
+        <p className="note m-0" role="status">
+          <b>Este link é novo.</b> O antigo parou de funcionar quando você mudou quem tem acesso. Mande este para a equipe.
+        </p>
+      ) : null}
       <p className="k m-0 max-w-[70ch]">Mande este link ao vaqueiro. Ele abre sem senha, e depois da primeira vez funciona sem sinal. Quem tiver o link consegue anotar, então não publique em grupo aberto.</p>
       <input className="in text-[13px]" readOnly aria-label="Endereço do caderno" value={url} onFocus={(e) => e.target.select()} />
       <ErrorText>{error}</ErrorText>

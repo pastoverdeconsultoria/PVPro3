@@ -1,3 +1,4 @@
+import type { Diagnosis } from '../lib/diagnosis/diagnosis';
 import type { GeoJsonPolygon } from '../lib/kml/parseKml';
 import type { IsoDate } from '../lib/lots/dates';
 import type { LotEvent } from '../lib/lots/types';
@@ -7,7 +8,7 @@ export interface Farm {
   name: string;
   municipality: string | null;
   centroid: { lat: number; lon: number } | null;
-  /** Segredo do link do caderno da equipe. Só membro da fazenda recebe. */
+  /** Segredo do link do caderno da equipe. Só quem tem acesso completo recebe; na lista de fazendas não vem. */
   shareToken?: string | null;
 }
 
@@ -92,6 +93,8 @@ export interface RainRecord {
   mm: number;
   note: string | null;
   reportId: string | null;
+  /** Conta que registrou. Ausente em cópia antiga do aparelho. */
+  author?: string | null;
 }
 
 /** Adubação nitrogenada aplicada num piquete. Entra na projeção, com efeito distribuído em 60 dias. */
@@ -170,6 +173,10 @@ export interface FarmData {
   fertilizations: Fertilization[];
   /** Falso quando o banco ainda não tem adubação e membros (falta rodar o SQL da etapa 4). */
   fertilizationReady?: boolean;
+  /** Diagnósticos de pastagem, com data. Vêm da cópia do aplicativo de diagnóstico. */
+  diagnoses: Diagnosis[];
+  /** Falso quando o banco ainda não tem a tabela de diagnósticos (falta rodar o SQL de dezembro). */
+  diagnosesReady?: boolean;
   /** Papel da conta nesta fazenda. Null quando o banco ainda não sabe dizer (vale como acesso completo). */
   myRole?: FarmRole | null;
 }
@@ -234,11 +241,20 @@ export interface Repo {
    */
   recordRain(farmId: string, rain: Pick<RainRecord, 'id' | 'date' | 'mm' | 'note'>, options: { replace: boolean; reportId?: string }): Promise<RainRecord>;
   setRainDeleted(rainId: string, deletedAt: string | null): Promise<void>;
+  /** Link do caderno como está no servidor. Null para quem tem só leitura. */
+  shareToken(farmId: string): Promise<string | null>;
   /** Troca o link do caderno; o antigo para de funcionar. Devolve o token novo. */
   rotateShareToken(farmId: string): Promise<string>;
 
   recordFertilization(farmId: string, fertilization: Fertilization): Promise<void>;
   setFertilizationDeleted(fertilizationId: string, deletedAt: string | null): Promise<void>;
+  /**
+   * Grava diagnósticos numa transação só. O que já está no banco (mesmo piquete,
+   * mesmo momento) é ignorado. Devolve quantos entraram.
+   */
+  recordDiagnoses(farmId: string, diagnoses: Diagnosis[]): Promise<number>;
+  /** Apaga de forma suave (ou restaura, com `null`) vários diagnósticos de uma vez. */
+  setDiagnosesDeleted(diagnosisIds: string[], deletedAt: string | null): Promise<void>;
   renameFarm(farmId: string, patch: { name: string; municipality: string | null }): Promise<void>;
   listMembers(farmId: string): Promise<FarmMember[]>;
   /**
@@ -246,9 +262,9 @@ export interface Repo {
    * ('member'); e-mail sem conta fica convidado ('invited') e pode se cadastrar.
    */
   addMember(farmId: string, email: string, role: 'member' | 'viewer'): Promise<'member' | 'invited'>;
-  /** Troca entre acesso completo e leitura + campo. Só o dono. */
+  /** Troca entre acesso completo e leitura + campo. Só o dono. Quem deixa o acesso completo faz o link do caderno mudar. */
   setMemberRole(farmId: string, userId: string, role: 'member' | 'viewer'): Promise<void>;
-  /** Tira o acesso (de forma suave). Só o dono, e nunca o próprio. */
+  /** Tira o acesso (de forma suave). Só o dono, e nunca o próprio. Se a pessoa podia ver o link do caderno, ele muda. */
   removeMember(farmId: string, userId: string): Promise<void>;
   /** Convites ainda não usados. Só o dono vê; os outros recebem lista vazia. */
   listInvites(farmId: string): Promise<FarmInvite[]>;

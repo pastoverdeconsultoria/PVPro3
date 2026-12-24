@@ -165,6 +165,9 @@ function ModuleSheet({ fv, current, preset, onClose }: { fv: FarmScreenData; cur
 
   const [name, setName] = useState(current?.module.name ?? preset?.name ?? `Módulo ${String.fromCharCode(65 + (modules.length % 26))}`);
   const [color, setColor] = useState(current?.module.color ?? MODULE_COLORS[modules.length % MODULE_COLORS.length]);
+  // Módulo vindo do diagnóstico pode ter uma cor fora da lista: ela continua entre as opções.
+  const own = current?.module.color;
+  const colors: readonly string[] = own && !(MODULE_COLORS as readonly string[]).includes(own) ? [own, ...MODULE_COLORS] : MODULE_COLORS;
   const [days, setDays] = useState(String(current?.module.occupationDays ?? 5));
   const [condition, setCondition] = useState<ModuleCondition>(current?.module.condition ?? 'extensiva');
   const [mRef, setMRef] = useState(String(current?.module.mRef ?? M_REF.extensiva));
@@ -214,7 +217,7 @@ function ModuleSheet({ fv, current, preset, onClose }: { fv: FarmScreenData; cur
       <div className="field">
         <span className="label">Cor</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Cor do módulo">
-          {MODULE_COLORS.map((c) => (
+          {colors.map((c) => (
             <button key={c} type="button" aria-label={`Cor ${c}`} aria-pressed={color === c} onClick={() => setColor(c)} className={`h-[44px] w-[44px] cursor-pointer rounded-[12px] border-2 ${color === c ? 'border-text' : 'border-transparent'}`} style={{ background: c }} />
           ))}
         </div>

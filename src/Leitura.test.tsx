@@ -123,6 +123,70 @@ describe('leitura + campo', () => {
     expect(s().data!.rain.map((r) => [r.date, r.mm])).toEqual([[today(), 12]]);
   });
 
+  it('na chuva do consultor, só dá para somar; na própria leitura, dá para trocar e desfazer a troca', async () => {
+    await s().addRain({ date: today(), mm: 40 }, 'somar');
+    await asClient();
+    const user = userEvent.setup();
+    const typeMm = async (digits: string) => {
+      const pad = screen.getByRole('group', { name: 'Teclado numérico' });
+      for (const k of digits) await user.click(within(pad).getByRole('button', { name: k }));
+    };
+    const live = () => s().data!.rain.map((r) => r.mm).sort((a, b) => a - b);
+
+    const { unmount } = open('/campo');
+    await user.click(await screen.findByRole('button', { name: 'Choveu' }));
+    await typeMm('7');
+    expect(screen.getByText('Já tem 40,0 mm nesse dia.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'TROCAR' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'SOMAR ✓' }));
+    expect(await screen.findByText('Gravado!')).toBeTruthy();
+    expect(live()).toEqual([7, 40]);
+    unmount();
+
+    // Em Clima, "Apagar" só aparece na leitura dele, e o dia não pode ser substituído.
+    const clima = open('/clima');
+    expect(await screen.findByRole('button', { name: /^Apagar leitura de 7,0 mm/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Apagar leitura de 40,0 mm/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Substituir o dia' })).toBeNull();
+    clima.unmount();
+
+    // Dia em que só ele anotou: troca, e "Errei, desfazer" traz de volta a leitura trocada.
+    await s().addRain({ date: addDays(today(), -1), mm: 5 }, 'somar');
+    open('/campo');
+    await user.click(await screen.findByRole('button', { name: 'Choveu' }));
+    await user.click(screen.getByRole('button', { name: '🌙 Ontem' }));
+    await typeMm('9');
+    await user.click(screen.getByRole('button', { name: 'TROCAR' }));
+    expect(await screen.findByText('Gravado!')).toBeTruthy();
+    expect(live()).toEqual([7, 9, 40]);
+    await user.click(screen.getByRole('button', { name: '↩️ Errei, desfazer' }));
+    expect(await screen.findByText('Desfeito')).toBeTruthy();
+    expect(live()).toEqual([5, 7, 40]);
+  });
+
+  it('ao tirar o acesso completo de alguém, a tela avisa que o link do caderno mudou', async () => {
+    const user = userEvent.setup();
+    await be.signInAs('socio@exemplo.test');
+    await be.signInAs('consultor@exemplo.test');
+    await waitFor(() => expect(s().data?.farm.id).toBe(farmId));
+    await s().addMember('socio@exemplo.test', 'member');
+    const old = s().data!.farm.shareToken!;
+    open('/fazendas');
+    const acesso = await screen.findByRole('region', { name: 'Quem tem acesso' });
+    expect(within(acesso).queryByText(/O link do caderno da equipe mudou/)).toBeNull();
+    const row = (await within(acesso).findByText('socio@exemplo.test')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: /Tirar/ }));
+    await user.click(await within(row).findByRole('button', { name: /^Tirar/ }));
+    expect(await within(acesso).findByText(/O link do caderno da equipe mudou/)).toBeTruthy();
+
+    await user.click(within(acesso).getByRole('link', { name: 'Ver o link novo' }));
+    const link = await screen.findByRole('region', { name: 'Link da equipe' });
+    expect(within(link).getByText('Este link é novo.')).toBeTruthy();
+    const url = (within(link).getByRole('textbox', { name: 'Endereço do caderno' }) as HTMLInputElement).value;
+    expect(url).toContain(s().data!.farm.shareToken!);
+    expect(url).not.toContain(old);
+  });
+
   it('o servidor recusa o que não é de campo, mesmo sem a tela', async () => {
     await asClient();
     expect(await s().addEvent(lotId('Lote 1'), { type: 'animais_saida', date: today(), heads: 5 })).toEqual({ ok: false, error: 'Sua conta não tem permissão para gravar isso nesta fazenda.' });

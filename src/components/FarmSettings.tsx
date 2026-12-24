@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp, useCanEdit } from '../state/AppContext';
 import { Actions, ErrorText, Field, useAction } from './ui';
 
@@ -71,6 +72,7 @@ function Members() {
   const removeMember = useApp((s) => s.removeMember);
   const cancelInvite = useApp((s) => s.cancelInvite);
   const setMemberRole = useApp((s) => s.setMemberRole);
+  const linkChanged = useApp((s) => s.linkChanged);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'member' | 'viewer'>('viewer');
   const [done, setDone] = useState<{ email: string; kind: 'member' | 'invited' } | null>(null);
@@ -162,6 +164,16 @@ function Members() {
         </p>
       ) : null}
       <ErrorText>{remove.error}</ErrorText>
+      {linkChanged ? (
+        <div className="note flex flex-col items-start gap-2" role="status">
+          <span>
+            <b>O link do caderno da equipe mudou</b>, porque essa pessoa conhecia o antigo. O link que o vaqueiro tem não funciona mais: mande o novo.
+          </span>
+          <Link to="/caderno" className="btn px-3.5 text-[13px]">
+            Ver o link novo
+          </Link>
+        </div>
+      ) : null}
 
       {owner ? (
         <form

@@ -53,7 +53,8 @@ Antes de dar por pronto: `npm test` e `npm run build` verdes, e tela conferida e
 - **Tudo que a tela mostra é derivado do log.** `lots` guarda só o nome. Nunca confiar em campo-cache (peso, cabeças, piquete atual).
 - Toda mutação passa por `mutate`: snapshot, aplica, deriva, valida e desfaz sozinha se der erro. `validate`: cabeças nunca negativas; nada antes da formação do lote. `closeZero`: lote que zera fecha a estadia no dia em que zerou.
 - Peso ao entrar animais: `(h·w + n·kg) / (h + n)`. Pesagem sobrescreve o peso do lote naquele dia.
-- IDs gerados no aparelho (UUID), para a fila offline não duplicar.
+- IDs gerados no aparelho (UUID), para a fila offline não duplicar. Reenviar o mesmo id é seguro em toda gravação de campo.
+- Data de registro: do ano 2000 até hoje (o banco aceita até amanhã, por causa do fuso). Peso até 1.500 kg por cabeça. Conferido no app (`dateProblem`) e no banco (`check_record_date`).
 
 ### Invariantes (o PV Pro pagou para descobrir)
 
@@ -117,9 +118,21 @@ eficiência de pastejo = 50%
 - **Relatório do mês** (`monthly.ts` calcula, `monthlyPdf.ts` desenha) e PDF da projeção usam as peças de `src/lib/report/pdfKit.ts` (faixa, logo, rodapé).
 - **Planilhas** (`csv.ts`): `;`, vírgula decimal, UTF-8 com marca, texto que começa com `= + - @` leva apóstrofo. O app não lê de volta: não é backup.
 
+## Diagnóstico das pastagens
+
+O diagnóstico é feito no pasto pelo **PV Diagnóstico**, outro aplicativo do Lucas, que não muda por causa deste. Entra aqui pela cópia de segurança dele (`.json`), lida no aparelho (`src/lib/diagnosis/copy.ts`; nada da cópia entra sem conferir tipo e tamanho).
+
+- **Abrir fazenda pela cópia** (`openFarm.ts`, `src/state/bringCopy.ts`): vêm mapa, nomes, capim, módulos, o que não é pasto e os diagnósticos. A fazenda grava primeiro; se o resto falhar, a tela diz o que faltou e tenta de novo.
+- **Importar numa fazenda já aberta** (Análise → Diagnóstico): o pasto é achado **pela posição no mapa**, nunca pelo nome ("P01" existe em toda fazenda). Precisa de 70% de sobreposição nos dois sentidos; o que não casa é escolhido à mão.
+- Tabela `paddock_diagnoses`: uma linha por piquete e visita, nada é sobrescrito. A mesma cópia não entra duas vezes (piquete + momento da anotação). Duas anotações no mesmo dia: vale a última.
+- Estados e invasoras com os mesmos nomes do PV Diagnóstico. Cores em `CONDITION_COLORS`, conferidas para daltonismo.
+- Cruzamento com a lotação (`src/lib/diagnosis/analysis.ts`): lotação e descanso por estado, no mesmo período do Histórico, e antes e depois entre as duas últimas visitas. **É comparação, não prova de causa, e a tela diz isso.**
+
 ## Arquitetura
 
-- PWA na Vercel, backend Supabase. Vite, React 18, TypeScript, Tailwind, Zustand, React Router, Leaflet, Recharts, vite-plugin-pwa. Migrações versionadas em `supabase/migrations/`.
+- PWA na Vercel, backend Supabase. Vite, React 18, TypeScript, Tailwind, Zustand, React Router 7, Leaflet, Recharts, vite-plugin-pwa. Migrações versionadas em `supabase/migrations/`.
+- `overrides` no `package.json` troca o `glob` de dentro do `workbox-build` (aviso do `npm audit`). Tirar quando o `vite-plugin-pwa` vier com versão nova.
+- **O app vai ao ar antes de o Lucas rodar o SQL.** Toda tela nova que depende de tabela nova precisa funcionar sem ela (`schemaMissing`, `diagnosesReady`) e avisar na tela.
 - **Offline**: ações de campo (mudança de gado, chuva, pesagem, registros do lote) funcionam sem sinal com fila no aparelho, para o consultor e para o caderno. Ações de escritório (análise, projeção, importação) exigem sinal.
 - **Ações de campo nunca ficam em chunk carregado sob demanda** (sem sinal a tela gira para sempre). Telas de escritório podem ser lazy, com fallback de 8 s e "tentar de novo". Toda chamada ao Supabase com timeout de 8 s.
 - **Abrir sem sinal**: cópia do aparelho vai para a tela antes de qualquer rede; usuário lembrado (`pvpro3:lastUser`) mesmo com sessão vencida; **nada fala com o servidor sem sessão válida** (token vencido responde como anônimo e devolve vazio); sessão renovada ou sinal de volta → `resync`.
@@ -131,12 +144,16 @@ eficiência de pastejo = 50%
 
 - **Administrador** (`app_admins`): só ele abre fazenda nova; não enxerga fazenda de que não é dono.
 - Convite por e-mail (`farm_invites`); cadastro sem convite é recusado pelo hook `hook_before_user_created` (precisa estar ligado no painel).
-- `viewer` = "leitura + campo" (padrão do convite, para o cliente): vê tudo, grava só mudança de piquete, pesagem e chuva, e só desfaz o que ele gravou. Regra no banco (`is_farm_editor`), não só na tela. `member` = acesso completo.
+- **Vale sempre a última decisão do dono**: dar ou tirar acesso fecha o convite aberto do mesmo e-mail, e convite não devolve acesso a quem já teve e perdeu.
+- `viewer` = "leitura + campo" (padrão do convite, para o cliente): vê tudo menos o link do caderno, grava só mudança de piquete, pesagem e chuva, e só desfaz o que ele gravou. Na chuva, soma à leitura do consultor, sem apagar nem substituir. Regra no banco (`is_farm_editor`), não só na tela. `member` = acesso completo.
+- Alteração que o banco não permite **não dá erro: muda zero linhas**. Por isso `supabaseRepo` pede as linhas de volta e confere quantas mudaram (`checkChanged`).
+- Fazenda que sai da lista do servidor sai também do aparelho (`cache.keepOnlyFarms`); a fila não enviada fica.
 - Nenhuma tabela tem acesso de anônimo nem DELETE. Função com privilégio elevado fixa `search_path` e confere vínculo ou token.
 
 ### Caderno da equipe (link do vaqueiro)
 
-- `share_token` por fazenda; link público abre formulário sem login. O relato chega por função que confere o token. Relato fica "novo" até o consultor revisar e **lançar** como evento (badge de pendência).
+- Um link por fazenda, na tabela `farm_links`, que só quem tem acesso completo lê. **Ele muda sozinho quando alguém perde o acesso completo**, e o app avisa para mandar o novo à equipe. `farms.share_token` ficou vazia, só para versão antiga do app não quebrar: não usar.
+- O link público abre formulário sem login. O relato chega por função que confere o token. Relato fica "novo" até o consultor revisar e **lançar** como evento (badge de pendência).
 - **Escopo: só chuva e mudança de gado.** Sem pesagem, sem ocorrência. Pesagem entra pelo consultor ou pelo cliente na tela **Campo** (`/campo`).
 - O vaqueiro informa a data (☀️ Hoje / 🌙 Ontem / 📅 Outro); relato sem data cai no dia do envio.
 - **Padrão da tela do vaqueiro, manter em qualquer mudança**: figura grande, emoji, pouca leitura, nada de digitar além do nome. Dois botões gigantes (🌧️ CHOVEU, 🐮 MUDEI O GADO), teclado numérico grande, lote numa lista com "está no pasto X · N cabeças", pasto pelo mapinha ou botão, telas ✅ Enviado / 📥 Guardado / ⚠️ Não deu certo.
@@ -151,22 +168,22 @@ eficiência de pastejo = 50%
 - Títulos de página em Georgia (`font-title`; no Android, Gelasio, que vai no pacote). Números e corpo em Inter, tabulares.
 - Logo em `public/marca/` (branco com transparência, só sobre o verde) e `src/components/Brand.tsx`.
 
-- Mapa: cor do módulo; piquete **ocupado = tom mais escuro da mesma cor + símbolo do boi**; sem módulo em cinza. Seletor "Cor por: Módulo | Descanso" (`src/lib/farm/paddockStyle.ts`), com faixas de descanso 0–9, 10–19, 20–29 e 30+ dias.
+- Mapa: cor do módulo; piquete **ocupado = tom mais escuro da mesma cor + símbolo do boi**; sem módulo em cinza. Seletor "Cor por: Módulo | Descanso | Estado" (`src/lib/farm/paddockStyle.ts`), com faixas de descanso 0–9, 10–19, 20–29 e 30+ dias; "Estado" só aparece com diagnóstico, e escreve o estado dentro do piquete. Letra sobre a cor: `textOn`.
 - **Fila de trocas** (`moveQueue`): move todos os lotes do piquete (dá para desmarcar quem fica), pula piquete ocupado, não repete destino e avisa descanso abaixo de 30 dias (`REST_TARGET_DAYS`).
 - Gráficos em SVG na largura real (`ResizeObserver`), fonte 12 px.
-- Seis áreas: Painel, Mapa, Módulos, Rebanho, Clima, Análise (Histórico | Projeção). Capturas do simulador em `reference/telas/`.
+- Seis áreas: Painel, Mapa, Módulos, Rebanho, Clima, Análise (Histórico | Diagnóstico | Projeção). Capturas do simulador em `reference/telas/`.
 
-## Estado atual (21 dez 2026)
+## Estado atual (24 dez 2026)
 
-Etapas 1 a 4 do roteiro feitas e testadas. Etapa 5 (teste com um cliente por 60 a 90 dias) não começou.
+Etapas 1 a 4 do roteiro feitas e testadas, mais o diagnóstico das pastagens. Etapa 5 (teste com um cliente por 60 a 90 dias) não começou.
 
-**Lucas confirmar e atualizar esta lista** (o histórico não diz se foi feito):
-- [ ] Migrações 2 a 5 (`caderno`, `adubacao_membros`, `convites`, `leitura`) rodadas no Supabase. `supabase/pendentes.sql` só junta as migrações 2 e 3.
+Conferido de fora em 23 dez 2026: migrações 1 a 5 rodadas, "Confirm email" ligado, senha mínima de 8, volta do "esqueci a senha" cadastrada.
+
+**Falta o Lucas fazer ou confirmar** (atualizar aqui quando ele disser):
+- [ ] `supabase/pendentes.sql` rodado: contém só a migração de 23 dez (`acesso_e_diagnostico`). Sem ela o app funciona, sem a aba Diagnóstico e com as regras de acesso antigas. Migração nova depois desta entra no mesmo arquivo, no lugar do que já foi rodado.
+- [ ] Site URL = `https://pv-pro3.vercel.app` (Authentication → URL Configuration).
 - [ ] Hook "Before User Created" ligado.
-- [ ] "Confirm email" religado (com ele desligado, alguém cria conta com e-mail alheio).
-- [ ] Senha mínima subida e proteção contra senha vazada ligada.
-- [ ] Plano do Supabase: gratuito ou Pro? (gratuito pausa e não faz backup; o keep-alive em `.github/workflows/` só serve no gratuito e para após 60 dias sem commit).
-- [ ] Redirect URL `https://pv-pro3.vercel.app/**` cadastrada (esqueci a senha).
+- [ ] Plano do Supabase: gratuito ou Pro? (gratuito pausa, não faz backup nem tem a proteção contra senha vazada; o keep-alive em `.github/workflows/` só serve no gratuito e para após 60 dias sem commit).
 
 Ainda não existe: reimportar KML ou redesenhar piquete, excluir fazenda (o banco não libera `deleted_at` em `paddocks` nem em `farms`), corrigir outro campo de um registro além da data, satélite no mapa.
 
@@ -188,6 +205,9 @@ Tomadas pelo Claude, por delegação ou na implementação:
 - Quantis 20/50/80% e 10 anos nos cenários de chuva; FH linear, ET0 FAO-56 e balanço diário (o Lucas tinha pedido o mensal; o diário não perde as pancadas).
 - Caderno: chuva em tabela própria com várias leituras por dia; link trocável; fuso America/Bahia; relato com mais de 120 dias recusado; máximo de 500 relatos novos por fazenda.
 - Meta de 30 dias de descanso, igual para todos os capins e épocas; GMD que desconta a mistura de animais (21 dez).
+- Link do caderno que muda sozinho; limites de data e peso; módulo vindo da cópia entra como "Sem adubação", M 40 e 5 dias de ocupação (24 dez).
+- Diagnóstico (24 dez): o cliente vê, inclusive a observação escrita no campo; descanso em andamento só conta quando passa da média do pasto, ou de 30 dias se o gado ainda não voltou; alerta para degradado ou muito falhado com lotação acima da média da fazenda; aviso quando o diagnóstico tem mais de um ano; apagar tira todas as anotações daquele dia no pasto; aviso de fazenda repetida a menos de 300 m.
+- "Braquiária do brejo" usa Tb de 16,5 °C. Se no campo o nome é da humidícola, é 15,5 °C (`tbOf`, em `src/lib/calc/projection.ts`).
 - Grupo de importação de lotes deduzido de `created_at` (até 2 min entre lotes).
 - Incluídos sem pedido: aviso de pesagem com mais de 45 dias; limpeza do nome do piquete que traz a área; módulo criado com o grupo da mesma pasta ou letra; GPS no mapa e no caderno.
 

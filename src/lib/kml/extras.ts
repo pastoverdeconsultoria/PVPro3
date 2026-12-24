@@ -8,7 +8,7 @@ import { suggestGrazing, type ImportedPaddock } from './parseKml';
  */
 export type ExtraReason = 'contorno' | 'repetido';
 
-type Shape = Pick<ImportedPaddock, 'name' | 'outer' | 'holes' | 'areaHa'>;
+export type Shape = Pick<ImportedPaddock, 'name' | 'outer' | 'holes' | 'areaHa'>;
 
 /** Nomes usados no Google Earth para o contorno. Só valem se houver piquete dentro. */
 const OUTLINE_NAME = /per[ií]metro|[aá]rea total|[aá]rea do im[oó]vel|^limite|divisa da (fazenda|propriedade)|contorno/i;
@@ -83,6 +83,15 @@ function fraction(a: Meta, b: Meta): number {
   let n = 0;
   for (const p of a.samples) if (contains(b, p)) n++;
   return n / a.samples.length;
+}
+
+/**
+ * Quanto dois desenhos se cobrem, de 0 a 1: a menor das duas frações, então um
+ * piquete pequeno dentro de um grande dá pouco. Desenho igual dá 1.
+ */
+export function overlap(a: Shape, b: Shape): number {
+  const [ma, mb] = [measure(a), measure(b)];
+  return Math.min(fraction(ma, mb), fraction(mb, ma));
 }
 
 /** Para cada polígono, o motivo de ficar fora dos piquetes, ou null. */

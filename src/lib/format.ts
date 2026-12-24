@@ -3,6 +3,9 @@ export function nf(n: number, digits = 0): string {
   return n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** Quantidade com a palavra certa: "1 módulo", "3 módulos". */
+export const plural = (n: number, one: string, many: string): string => `${nf(n)} ${n === 1 ? one : many}`;
+
 /** Lê número digitado com vírgula ou ponto decimal ("450", "450,5", "1.234,5"). NaN se não for número. */
 export function parseNum(text: string): number {
   const t = text.trim();

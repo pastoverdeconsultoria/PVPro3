@@ -73,7 +73,7 @@ describe('produção por hectare', () => {
     events,
     reports: [],
     rain: [],
-    fertilizations: [],
+    fertilizations: [], diagnoses: [],
   });
   const events = log([
     ...start(),

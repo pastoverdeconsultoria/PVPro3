@@ -19,10 +19,12 @@ import {
   type User,
 } from '../data/types';
 import { climateCache, type ClimateApi, type ClimateSeries } from '../lib/climate/openMeteo';
+import type { Diagnosis } from '../lib/diagnosis/diagnosis';
 import { checkComposition } from '../lib/farm/modules';
 import { namesToClean } from '../lib/farm/names';
+import { canChangeRain } from '../lib/farm/rain';
 import { checkChange, planMove, planRemoval, planRestore, type Result } from '../lib/lots/changes';
-import { addDays, formatBr, isIsoDate, todayLocal, type IsoDate } from '../lib/lots/dates';
+import { addDays, EARLIEST_DATE, formatBr, isIsoDate, todayLocal, type IsoDate } from '../lib/lots/dates';
 import { deriveLot, orderEvents, stateAt } from '../lib/lots/deriveLot';
 import type { LotEvent } from '../lib/lots/types';
 import type { Places } from '../lib/places';
@@ -84,6 +86,8 @@ export interface AppState {
   outbox: PendingOp[];
   /** Aviso quando um registro guardado sem sinal foi recusado pelo servidor. */
   outboxError: string | null;
+  /** O link do caderno mudou porque alguém perdeu o acesso completo: falta mandar o novo para a equipe. */
+  linkChanged: boolean;
 
   init(): Promise<void>;
   signIn(email: string, password: string): Promise<Result<void>>;
@@ -148,6 +152,11 @@ export interface AppState {
   setUseCalibratedM(value: boolean): void;
   addFertilization(input: { paddockId: string; date: IsoDate; nKgHa: number; note?: string }): Promise<Result<void>>;
   removeFertilization(fertilizationId: string): Promise<Result<void>>;
+  /** Grava diagnósticos vindos da cópia. O que já está na fazenda não entra de novo. Devolve os ids que entraram. */
+  addDiagnoses(diagnoses: Diagnosis[]): Promise<Result<string[]>>;
+  removeDiagnoses(diagnosisIds: string[]): Promise<Result<void>>;
+  /** Desfaz a exclusão. Recebe os diagnósticos inteiros porque eles já saíram da lista. */
+  restoreDiagnoses(diagnoses: Diagnosis[]): Promise<Result<void>>;
   renameFarm(input: { name: string; municipality: string }): Promise<Result<void>>;
   loadMembers(): Promise<Result<void>>;
   /** 'member': a conta já existia e entrou; 'invited': ficou o convite para a pessoa criar a conta. */
@@ -164,6 +173,7 @@ export interface AppState {
   /** Sinal de volta: envia a fila e, se a tela mostra a cópia salva, lê a fazenda de novo. */
   resync(): Promise<void>;
   dismissOutboxError(): void;
+  dismissLinkChanged(): void;
 }
 
 export type RainMode = 'somar' | 'substituir';
@@ -187,13 +197,16 @@ export type AppStore = StoreApi<AppState>;
 
 /** A cópia do clima vale por 6 horas dentro do mesmo dia. */
 const CLIMATE_MAX_AGE_MS = 6 * 3600_000;
-const NO_CLIMATE = { climate: null, climateState: 'idle' as const, climateError: null, climateStale: false, members: null, invites: null, outbox: [] as PendingOp[], outboxError: null };
+const NO_CLIMATE = { climate: null, climateState: 'idle' as const, climateError: null, climateStale: false, members: null, invites: null, outbox: [] as PendingOp[], outboxError: null, linkChanged: false };
 
-/** Efeito de um registro guardado sem sinal sobre os dados da tela. Aplicar duas vezes não duplica. */
-function applyOp(d: FarmData, op: PendingOp): FarmData {
+/**
+ * Efeito de um registro guardado sem sinal sobre os dados da tela. Aplicar duas
+ * vezes não duplica. `author` é a conta deste aparelho.
+ */
+function applyOp(d: FarmData, op: PendingOp, author: string): FarmData {
   if (op.kind === 'rain') {
     const rain = d.rain.filter((r) => r.id !== op.rain.id && !(op.replace && r.date === op.rain.date));
-    return { ...d, rain: [...rain, { ...op.rain, reportId: null }] };
+    return { ...d, rain: [...rain, { ...op.rain, reportId: null, author }] };
   }
   const have = new Set(d.events.map((e) => e.id));
   const events = [...d.events, ...op.events.filter((e) => !have.has(e.id))];
@@ -209,16 +222,23 @@ function undoOp(d: FarmData, op: PendingOp): FarmData {
   return op.kind === 'events' ? { ...d, events } : { ...d, events, lots: d.lots.filter((l) => l.id !== op.lot.id) };
 }
 
+/** Os dados com a fila de registros não enviados por cima. */
+const withOutbox = (data: FarmData, outbox: readonly PendingOp[], author: string): FarmData => outbox.reduce((d, op) => applyOp(d, op, author), data);
+
 export function createAppStore({ repo, auth, climate: climateApi, places, now = () => new Date() }: StoreDeps): AppStore {
   const today = () => todayLocal(now());
   /** Fazendas em que o município já foi procurado nesta sessão: uma consulta por fazenda. */
   const cityTried = new Set<string>();
 
   return createStore<AppState>()((set, get) => {
+    /** Quantas vezes os dados da tela mudaram por uma gravação. */
+    let writes = 0;
+
     /** Troca os dados da fazenda aberta e atualiza a cópia do aparelho. */
     const patchData = (fn: (d: FarmData) => FarmData) => {
       const { data, user } = get();
       if (!data) return;
+      writes += 1;
       const next = fn(data);
       set({ data: next });
       if (user) cache.saveFarm(user.id, next);
@@ -232,6 +252,18 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
      */
     const requireSession = async () => {
       if (!(await auth.hasSession())) throw new RepoError(OFFLINE_MESSAGE, true);
+    };
+
+    /**
+     * Lê a fazenda no servidor. Se algo foi gravado enquanto a resposta vinha, ela
+     * pode ser de antes da gravação, e o registro sumiria da tela: lê de novo.
+     */
+    const readFarm = async (farmId: string): Promise<FarmData> => {
+      for (let tries = 0; ; tries++) {
+        const before = writes;
+        const data = await repo.loadFarm(farmId);
+        if (writes === before || tries === 2) return data;
+      }
     };
 
     /** Roda uma gravação e devolve o erro em texto, sem deixar exceção escapar para a tela. */
@@ -261,9 +293,17 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
     const setDeletedLocally = (ids: string[], deletedAt: string | null) =>
       patchData((d) => ({ ...d, events: d.events.map((e) => (ids.includes(e.id) ? { ...e, deletedAt } : e)) }));
 
-    const checkRain = (date: IsoDate, mm: number): string | null => {
-      if (!isIsoDate(date)) return 'Informe a data.';
+    /** Data de registro: existe, não é futura e não é de um ano digitado errado. O banco cobra o mesmo. */
+    const dateProblem = (date: IsoDate, missing = 'Informe a data.'): string | null => {
+      if (!isIsoDate(date)) return missing;
       if (date > today()) return 'A data não pode ser depois de hoje.';
+      if (date < EARLIEST_DATE) return 'Data antiga demais. Confira o ano.';
+      return null;
+    };
+
+    const checkRain = (date: IsoDate, mm: number): string | null => {
+      const problem = dateProblem(date);
+      if (problem) return problem;
       if (!(mm >= 0) || mm > 500) return 'Chuva: informe os milímetros, de 0 a 500.';
       return null;
     };
@@ -317,7 +357,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       if (op.kind === 'events') mergeEvents(await repo.recordEvents(farmId, op.events));
       else if (op.kind === 'createLot') {
         const saved = await repo.createLot(op.lot, op.events);
-        patchData((d) => applyOp(d, { ...op, events: [] }));
+        patchData((d) => applyOp(d, { ...op, events: [] }, get().user?.id ?? ''));
         mergeEvents(saved.length ? saved : op.events);
       } else mergeRain(await repo.recordRain(farmId, op.rain, { replace: op.replace }), op.replace ? 'substituir' : 'somar');
     };
@@ -341,7 +381,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
           if (!(e instanceof RepoError && e.offline)) return fail(message(e, failText));
         }
       }
-      patchData((d) => applyOp(d, op));
+      patchData((d) => applyOp(d, op, get().user?.id ?? ''));
       persistOutbox([...get().outbox, op]);
       return OK;
     };
@@ -359,6 +399,22 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       }
       set({ phase: 'signedIn', user, farms: [], farmsReady: false, canCreateFarms: null, farmId: null, data: null, loadError: null, staleSince: null, ...NO_CLIMATE });
       await get().loadFarms();
+    };
+
+    /**
+     * Relê o link do caderno depois de mexer em quem tem acesso: quando alguém
+     * perde o acesso completo o banco troca o link, e a equipe precisa do novo.
+     */
+    const syncShareToken = async (farmId: string) => {
+      try {
+        const shareToken = await repo.shareToken(farmId);
+        const before = get().data?.farm.shareToken;
+        if (get().farmId !== farmId || !shareToken || shareToken === before) return;
+        patchData((d) => ({ ...d, farm: { ...d.farm, shareToken } }));
+        if (before) set({ linkChanged: true });
+      } catch {
+        // Sem resposta: a próxima leitura da fazenda traz o link certo.
+      }
     };
 
     /** Fazenda sem município ganha o da posição, em segundo plano. Só quem edita grava. */
@@ -463,6 +519,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
           return;
         }
         if (get().user?.id !== user.id) return;
+        // Fazenda que saiu da lista (acesso retirado) sai também do aparelho.
+        cache.keepOnlyFarms(user.id, farms.map((f) => f.id));
         set({ farms, farmsReady: true, loading: false });
         // A fazenda aberta pela cópia saiu da lista (acesso retirado): fecha.
         const open = get().farmId;
@@ -477,20 +535,25 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         // A cópia do aparelho aparece na hora (com o que ficou na fila por cima);
         // a leitura do servidor troca por cima quando chegar.
         const saved = cache.loadFarm(user.id, farmId);
-        // Cópia gravada por versão antiga do app pode não ter caderno nem chuva.
+        // Cópia gravada por versão antiga do app pode não ter caderno, chuva nem diagnóstico.
         const fromCache = saved
-          ? outbox.reduce(applyOp, { ...saved.value, reports: saved.value.reports ?? [], rain: saved.value.rain ?? [], fertilizations: saved.value.fertilizations ?? [] })
+          ? withOutbox(
+              { ...saved.value, reports: saved.value.reports ?? [], rain: saved.value.rain ?? [], fertilizations: saved.value.fertilizations ?? [], diagnoses: saved.value.diagnoses ?? [] },
+              outbox,
+              user.id,
+            )
           : null;
         set({ farmId, data: fromCache, loading: true, loadError: null, staleSince: saved ? saved.savedAt : null, ...NO_CLIMATE, outbox });
         cache.saveLastFarm(user.id, farmId);
         try {
           await requireSession();
           // O que foi feito sem sinal e ainda não chegou ao servidor continua na tela.
-          const data = outbox.reduce(applyOp, await repo.loadFarm(farmId));
+          const loaded = await readFarm(farmId);
           if (get().farmId !== farmId) return;
+          const data = withOutbox(loaded, get().outbox, user.id);
           set({ data, loading: false, staleSince: null });
           cache.saveFarm(user.id, data);
-          if (outbox.length) void get().flushOutbox();
+          if (get().outbox.length) void get().flushOutbox();
           void fillMunicipality(data);
         } catch (e) {
           if (get().farmId !== farmId) return;
@@ -512,8 +575,9 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         set({ loading: true, loadError: null });
         try {
           await requireSession();
-          const data = get().outbox.reduce(applyOp, await repo.loadFarm(farmId));
+          const loaded = await readFarm(farmId);
           if (get().farmId !== farmId) return;
+          const data = withOutbox(loaded, get().outbox, user.id);
           set({ data, loading: false, staleSince: null });
           cache.saveFarm(user.id, data);
         } catch (e) {
@@ -544,8 +608,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       async updatePaddock(paddockId, patch) {
         if (patch.name !== undefined && !patch.name.trim()) return fail('O piquete precisa de nome.');
         if (patch.initialLastExit) {
-          if (!isIsoDate(patch.initialLastExit)) return fail('Data inválida.');
-          if (patch.initialLastExit > today()) return fail('A data não pode ser depois de hoje.');
+          const problem = dateProblem(patch.initialLastExit, 'Data inválida.');
+          if (problem) return fail(problem);
         }
         const clean = { ...patch, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) };
         const r = await attempt('alterar o piquete', () => repo.updatePaddock(paddockId, clean));
@@ -630,8 +694,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (data.lots.some((l) => !l.deletedAt && l.name.toLowerCase() === name.toLowerCase())) {
           return fail(`Já existe um lote chamado ${name}.`);
         }
-        if (!isIsoDate(input.date)) return fail('Informe a data de formação.');
-        if (input.date > today()) return fail('A data não pode ser depois de hoje.');
+        const problem = dateProblem(input.date, 'Informe a data de formação.');
+        if (problem) return fail(problem);
         if (!Number.isInteger(input.heads) || input.heads <= 0) return fail('Informe o número de cabeças.');
         if (!(input.weightKg > 0) || input.weightKg > 1500) return fail('Informe o peso médio em kg.');
         if (!input.category.trim()) return fail('Escolha a categoria.');
@@ -689,8 +753,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       async addEvent(lotId, draft) {
         const ctx = lotContext(lotId);
         if (!ctx) return fail('Lote não encontrado.');
-        if (!isIsoDate(draft.date)) return fail('Informe a data.');
-        if (draft.date > today()) return fail('A data não pode ser depois de hoje.');
+        const problem = dateProblem(draft.date);
+        if (problem) return fail(problem);
         const formation = deriveLot(lotId, ctx.events).formationDate;
         if (formation && draft.date < formation) return fail(`${ctx.lot.name} foi formado em ${formatBr(formation)}.`);
         if ('heads' in draft && (!Number.isInteger(draft.heads) || draft.heads <= 0)) return fail('Informe o número de cabeças.');
@@ -713,8 +777,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         const to = lotContext(toLotId);
         if (!from) return fail('Lote não encontrado.');
         if (!to || toLotId === fromLotId) return fail('Escolha o lote que recebe os animais.');
-        if (!isIsoDate(date)) return fail('Informe a data.');
-        if (date > today()) return fail('A data não pode ser depois de hoje.');
+        const problem = dateProblem(date);
+        if (problem) return fail(problem);
         if (!Number.isInteger(heads) || heads <= 0) return fail('Informe o número de cabeças.');
         for (const ctx of [from, to]) {
           const formation = deriveLot(ctx.lot.id, ctx.events).formationDate;
@@ -739,8 +803,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (!ctx) return fail('Lote não encontrado.');
         const target = ctx.events.find((e) => e.id === eventId && !e.deletedAt);
         if (!target) return fail('Registro não encontrado.');
-        if (!isIsoDate(date)) return fail('Informe a data.');
-        if (date > today()) return fail('A data não pode ser depois de hoje.');
+        const problem = dateProblem(date);
+        if (problem) return fail(problem);
         if (date === target.date) return OK;
         if (get().outbox.length) return fail('Há registros esperando sinal. Envie esses primeiro e depois corrija a data.');
 
@@ -886,8 +950,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (!ctx) return fail('Relato não encontrado.');
         if (ctx.report.status !== 'novo') return fail('Esse relato já foi lançado ou descartado.');
         if (patch.date !== undefined) {
-          if (!isIsoDate(patch.date)) return fail('Informe a data.');
-          if (patch.date > today()) return fail('A data não pode ser depois de hoje.');
+          const problem = dateProblem(patch.date);
+          if (problem) return fail(problem);
         }
         if (patch.mm !== undefined && (patch.mm == null || !(patch.mm >= 0) || patch.mm > 500)) {
           return fail('Chuva: informe os milímetros, de 0 a 500.');
@@ -970,6 +1034,10 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (!data) return fail('Nenhuma fazenda aberta.');
         const problem = checkRain(input.date, input.mm);
         if (problem) return fail(problem);
+        // Conferido aqui também: sem sinal, a recusa do servidor só viria depois, desfazendo o registro.
+        if (mode === 'substituir' && data.rain.some((r) => r.date === input.date && !canChangeRain(r, data.myRole, get().user?.id))) {
+          return fail('Nesse dia já há chuva anotada por outra pessoa. Some a sua leitura ou peça ao consultor para corrigir.');
+        }
         return runOp(
           { id: crypto.randomUUID(), kind: 'rain', rain: { id: crypto.randomUUID(), date: input.date, mm: input.mm, note: input.note?.trim() || null }, replace: mode === 'substituir' },
           'Não deu para registrar a chuva.',
@@ -994,7 +1062,6 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         try {
           const shareToken = await repo.rotateShareToken(data.farm.id);
           patchData((d) => ({ ...d, farm: { ...d.farm, shareToken } }));
-          set({ farms: get().farms.map((f) => (f.id === data.farm.id ? { ...f, shareToken } : f)) });
           return OK;
         } catch (e) {
           return fail(message(e, 'Não deu para trocar o link.'));
@@ -1006,22 +1073,23 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         const farmId = get().farmId;
         if (!farmId || !get().outbox.length || !get().data) return Promise.resolve();
         flushing = (async () => {
-          let sent = 0;
+          let changed = false;
           while (get().outbox.length && get().farmId === farmId) {
             const [op, ...rest] = get().outbox;
             try {
               await sendOp(farmId, op);
-              sent += 1;
             } catch (e) {
               if (e instanceof RepoError && e.offline) break;
               // O servidor recusou: sai da fila e da tela, e o consultor é avisado.
               patchData((d) => undoOp(d, op));
               set({ outboxError: `Um registro feito sem sinal não foi aceito e foi desfeito: ${message(e, 'erro desconhecido')}` });
             }
+            changed = true;
             persistOutbox(rest);
           }
-          // Releitura para ficar com o que o servidor guardou (ordem e `seq`).
-          if (sent && get().farmId === farmId) await get().refresh();
+          // Releitura para ficar com o que o servidor guardou (ordem e `seq`). Vale também
+          // depois de recusa: a chuva que ela ia substituir volta para a tela.
+          if (changed && get().farmId === farmId) await get().refresh();
         })().finally(() => {
           flushing = null;
         });
@@ -1037,6 +1105,10 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
 
       dismissOutboxError() {
         set({ outboxError: null });
+      },
+
+      dismissLinkChanged() {
+        set({ linkChanged: false });
       },
 
       async loadClimate(force = false) {
@@ -1082,8 +1154,8 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         const data = get().data;
         if (!data) return fail('Nenhuma fazenda aberta.');
         if (!data.paddocks.some((p) => p.id === input.paddockId)) return fail('Escolha o piquete.');
-        if (!isIsoDate(input.date)) return fail('Informe a data.');
-        if (input.date > today()) return fail('A data não pode ser depois de hoje.');
+        const problem = dateProblem(input.date);
+        if (problem) return fail(problem);
         if (!(input.nKgHa > 0) || input.nKgHa > 500) return fail('Informe a dose de N, de 1 a 500 kg por hectare.');
         const fert = { id: crypto.randomUUID(), paddockId: input.paddockId, date: input.date, nKgHa: input.nKgHa, note: input.note?.trim() || null };
         const r = await attempt('registrar a adubação', () => repo.recordFertilization(data.farm.id, fert));
@@ -1094,6 +1166,46 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
       async removeFertilization(fertilizationId) {
         const r = await attempt('apagar a adubação', () => repo.setFertilizationDeleted(fertilizationId, now().toISOString()));
         if (r.ok) patchData((d) => ({ ...d, fertilizations: d.fertilizations.filter((f) => f.id !== fertilizationId) }));
+        return r;
+      },
+
+      async addDiagnoses(diagnoses) {
+        const data = get().data;
+        if (!data) return fail('Nenhuma fazenda aberta.');
+        const paddocks = new Set(data.paddocks.map((p) => p.id));
+        const have = new Set(data.diagnoses.map((d) => `${d.paddockId} ${d.at}`));
+        const fresh = diagnoses.filter((d) => paddocks.has(d.paddockId) && !dateProblem(d.date) && !have.has(`${d.paddockId} ${d.at}`));
+        if (!fresh.length) return { ok: true, value: [] };
+        let recorded = 0;
+        const r = await attempt('gravar os diagnósticos', async () => void (recorded = await repo.recordDiagnoses(data.farm.id, fresh)));
+        if (!r.ok) return r;
+        if (get().farmId !== data.farm.id) return { ok: true, value: fresh.map((d) => d.id) };
+        patchData((d) => ({ ...d, diagnoses: [...d.diagnoses, ...fresh] }));
+        if (recorded === fresh.length) return { ok: true, value: fresh.map((d) => d.id) };
+        // Parte já estava no banco (outra pessoa importou a mesma cópia, ou uma
+        // tentativa anterior chegou lá sem a resposta voltar): vale o que o banco tem.
+        await get().refresh();
+        const there = new Set(get().data?.diagnoses.map((d) => d.id));
+        return { ok: true, value: fresh.filter((d) => there.has(d.id)).map((d) => d.id) };
+      },
+
+      async removeDiagnoses(diagnosisIds) {
+        if (!diagnosisIds.length) return OK;
+        const r = await attempt('apagar os diagnósticos', () => repo.setDiagnosesDeleted(diagnosisIds, now().toISOString()));
+        if (r.ok) {
+          const gone = new Set(diagnosisIds);
+          patchData((d) => ({ ...d, diagnoses: d.diagnoses.filter((x) => !gone.has(x.id)) }));
+        }
+        return r;
+      },
+
+      async restoreDiagnoses(diagnoses) {
+        if (!diagnoses.length) return OK;
+        const r = await attempt('desfazer a exclusão', () => repo.setDiagnosesDeleted(diagnoses.map((d) => d.id), null));
+        if (r.ok) {
+          const back = new Set(diagnoses.map((d) => d.id));
+          patchData((d) => ({ ...d, diagnoses: [...d.diagnoses.filter((x) => !back.has(x.id)), ...diagnoses] }));
+        }
         return r;
       },
 
@@ -1129,7 +1241,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) return fail('Informe um e-mail válido.');
         try {
           const kind = await repo.addMember(farmId, clean, role);
-          await get().loadMembers();
+          await Promise.all([get().loadMembers(), syncShareToken(farmId)]);
           return { ok: true, value: kind };
         } catch (e) {
           return fail(message(e, 'Não deu para dar acesso.'));
@@ -1140,7 +1252,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         const farmId = get().farmId;
         if (!farmId) return fail('Nenhuma fazenda aberta.');
         const r = await attempt('mudar o acesso', () => repo.setMemberRole(farmId, userId, role));
-        if (r.ok) await get().loadMembers();
+        if (r.ok) await Promise.all([get().loadMembers(), syncShareToken(farmId)]);
         return r;
       },
 
@@ -1173,7 +1285,7 @@ export function createAppStore({ repo, auth, climate: climateApi, places, now = 
         const farmId = get().farmId;
         if (!farmId) return fail('Nenhuma fazenda aberta.');
         const r = await attempt('tirar o acesso', () => repo.removeMember(farmId, userId));
-        if (r.ok) await get().loadMembers();
+        if (r.ok) await Promise.all([get().loadMembers(), syncShareToken(farmId)]);
         return r;
       },
     };

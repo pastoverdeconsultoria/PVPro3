@@ -4,7 +4,8 @@ import { FarmMap, type MapShape } from '../components/FarmMap';
 import { PICK_STYLES } from '../lib/farm/paddockStyle';
 import { pointInPolygon } from '../lib/geo';
 import { nf } from '../lib/format';
-import { rainOn } from '../lib/farm/rain';
+import { canChangeRain, rainOn } from '../lib/farm/rain';
+import type { RainRecord } from '../data/types';
 import { addDays, formatDayMonth, todayLocal } from '../lib/lots/dates';
 import { geoProblem, useGeolocation } from '../lib/useGeolocation';
 import type { LotView } from '../lib/farm/farmView';
@@ -12,7 +13,7 @@ import { useApp, useAppStore, useFarmView } from '../state/AppContext';
 
 type Screen = 'home' | 'cattle' | 'rain' | 'weigh' | 'done';
 /** O que acabou de ser gravado, para poder desfazer na hora. */
-type Done = { title: string; text: string; undo: { kind: 'event'; lotId: string; eventId: string } | { kind: 'rain'; rainId: string } | null };
+type Done = { title: string; text: string; undo: { kind: 'event'; lotId: string; eventId: string } | { kind: 'rain'; rainId: string; replaced: RainRecord[] } | null };
 
 /**
  * Caderno dentro do app: troca de gado, chuva e pesagem, com botão grande e
@@ -29,6 +30,8 @@ export function Campo() {
   const addRain = useApp((s) => s.addRain);
   const removeEvent = useApp((s) => s.removeEvent);
   const removeRain = useApp((s) => s.removeRain);
+  const restoreRain = useApp((s) => s.restoreRain);
+  const me = useApp((s) => s.user?.id);
 
   const [screen, setScreen] = useState<Screen>('home');
   const [lotId, setLotId] = useState('');
@@ -262,6 +265,9 @@ export function Campo() {
           <WhenPicker when={when} onWhen={setWhen} otherDay={otherDay} onOtherDay={setOtherDay} today={today} />
           {(() => {
             const already = dateOk ? rainOn(data.rain, date) : null;
+            const sameDay = data.rain.filter((r) => r.date === date);
+            // Trocar o dia só quando as leituras são da própria pessoa (ou para quem tem acesso completo).
+            const canReplace = sameDay.every((r) => canChangeRain(r, data.myRole, me));
             const ok = num >= 0 && value !== '' && num <= 500 && dateOk && !busy;
             const go = (mode: 'somar' | 'substituir') => {
               const before = new Set(data.rain.map((r) => r.id));
@@ -269,14 +275,14 @@ export function Campo() {
               const d = date;
               void save(
                 () => addRain({ date: d, mm }, mode),
-                () => ({ title: 'Gravado!', text: `${nf(mm, 1)} mm em ${formatDayMonth(d)}.`, undo: pickRain(before) }),
+                () => ({ title: 'Gravado!', text: `${nf(mm, 1)} mm em ${formatDayMonth(d)}.`, undo: pickRain(before, mode === 'substituir' ? sameDay : []) }),
               );
             };
             return (
               <>
                 {already != null ? <p className="note text-center">Já tem {nf(already, 1)} mm nesse dia.</p> : null}
                 {errorBox}
-                {already != null ? (
+                {already != null && canReplace ? (
                   <div className="grid grid-cols-2 gap-2">
                     <BigButton tone="blue" disabled={!ok} onClick={() => go('somar')}>
                       SOMAR
@@ -287,7 +293,7 @@ export function Campo() {
                   </div>
                 ) : (
                   <BigButton tone="blue" disabled={!ok} onClick={() => go('somar')}>
-                    {busy ? 'GRAVANDO…' : 'GRAVAR ✓'}
+                    {busy ? 'GRAVANDO…' : already != null ? 'SOMAR ✓' : 'GRAVAR ✓'}
                   </BigButton>
                 )}
               </>
@@ -358,7 +364,9 @@ export function Campo() {
                 const u = done.undo!;
                 setBusy(true);
                 setError(null);
-                const r = u.kind === 'event' ? await removeEvent(u.lotId, u.eventId) : await removeRain(u.rainId);
+                let r = u.kind === 'event' ? await removeEvent(u.lotId, u.eventId) : await removeRain(u.rainId);
+                // Trocou a chuva do dia por engano: as leituras que saíram voltam.
+                if (u.kind === 'rain') for (const old of u.replaced) if (r.ok) r = await restoreRain(old);
                 setBusy(false);
                 if (r.ok) setUndone(true);
                 else setError(r.error);
@@ -378,8 +386,8 @@ export function Campo() {
     const e = now?.events.filter((x) => !before.has(x.id) && x.type === type && x.lotId === lot).pop();
     return e ? { kind: 'event', lotId: lot, eventId: e.id } : null;
   }
-  function pickRain(before: Set<string>): Done['undo'] {
+  function pickRain(before: Set<string>, replaced: RainRecord[]): Done['undo'] {
     const r = storeRef()?.rain.filter((x) => !before.has(x.id)).pop();
-    return r ? { kind: 'rain', rainId: r.id } : null;
+    return r ? { kind: 'rain', rainId: r.id, replaced } : null;
   }
 }

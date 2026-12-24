@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cache } from '../data/cache';
 import { createMemoryBackend, type MemoryBackend } from '../data/memoryRepo';
 import type { NewFarm } from '../data/types';
@@ -160,8 +160,11 @@ describe('gravar sem sinal', () => {
     be.setOffline(false);
     await be.signInAs('ana@exemplo.test');
     await s().loadFarms();
-    await s().flushOutbox();
-    expect(s().outbox).toEqual([]);
+    // A fazenda abre em segundo plano e, ao abrir, envia a fila sozinha.
+    await vi.waitFor(() => {
+      expect(s().data).not.toBeNull();
+      expect(s().outbox).toEqual([]);
+    });
     expect((await onServer()).events.filter((e) => e.type === 'piquete_entrada')).toHaveLength(1);
   });
 

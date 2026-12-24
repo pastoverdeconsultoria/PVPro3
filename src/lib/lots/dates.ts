@@ -3,6 +3,9 @@ export type IsoDate = string;
 
 const DAY_MS = 86_400_000;
 
+/** Data mais antiga aceita num registro. Antes disso é erro de digitação do ano; o banco também recusa. */
+export const EARLIEST_DATE: IsoDate = '2000-01-01';
+
 export function isIsoDate(s: string): s is IsoDate {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const t = Date.parse(`${s}T00:00:00Z`);

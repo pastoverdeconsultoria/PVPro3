@@ -34,14 +34,21 @@ export function migrationFiles(): string[] {
     .sort();
 }
 
-/** Banco novo, com todas as migrações aplicadas na ordem. */
-export async function freshDb(): Promise<PGlite> {
+/** Banco novo, com todas as migrações aplicadas na ordem. Com `before`, só as de nome menor que ele. */
+export async function freshDb(before?: string): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  for (const f of migrationFiles()) {
+  for (const f of migrationFiles().filter((f) => !before || f < before)) {
     await db.exec(readFileSync(join(MIGRATIONS_DIR, f), 'utf8'));
   }
   return db;
+}
+
+/** Aplica as migrações que faltam num banco feito com `freshDb(from)`, como quem atualiza um banco em uso. */
+export async function applyFrom(db: PGlite, from: string): Promise<void> {
+  for (const f of migrationFiles().filter((f) => f >= from)) {
+    await db.exec(readFileSync(join(MIGRATIONS_DIR, f), 'utf8'));
+  }
 }
 
 /**

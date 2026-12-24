@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DiagnosisNote } from '../components/DiagnosisNote';
 import { FarmMap, type MapShape } from '../components/FarmMap';
 import { MoveSheet } from '../components/LotSheets';
+import { SpeciesSelect } from '../components/SpeciesSelect';
 import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
+import { CONDITIONS, latestByPaddock, type Diagnosis } from '../lib/diagnosis/diagnosis';
 import { differs, type PaddockView, type PeriodView } from '../lib/farm/farmView';
-import { SPECIES } from '../lib/farm/newFarm';
-import { MAP_COLORS, MAP_LEGEND, MAP_TEXT, moduleStyle, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
+import { CONDITION_COLORS, conditionStyle, MAP_COLORS, MAP_LEGEND, MAP_TEXT, moduleStyle, paddockStatusText, paddockStyle } from '../lib/farm/paddockStyle';
 import { nf } from '../lib/format';
 import { pointInPolygon } from '../lib/geo';
 import { formatBr, formatDayMonth, todayLocal } from '../lib/lots/dates';
 import { geoProblem, useGeolocation } from '../lib/useGeolocation';
 import { useApp, useCanEdit, useFarmView, type FarmScreenData } from '../state/AppContext';
 
+type ColorBy = 'modulo' | 'descanso' | 'estado';
+const COLOR_BY: Record<ColorBy, string> = { modulo: 'Módulo', descanso: 'Descanso', estado: 'Estado' };
+
 export function Mapa() {
   const fv = useFarmView();
   const data = useApp((s) => s.data);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'editar' | 'mover' | null>(null);
-  const [colorBy, setColorBy] = useState<'modulo' | 'descanso'>('modulo');
+  const [colorBy, setColorBy] = useState<ColorBy>('modulo');
+  const latest = useMemo(() => latestByPaddock(data?.diagnoses ?? []), [data?.diagnoses]);
 
   const shapes: MapShape[] = useMemo(
     () => (data ? data.paddocks.map((p) => ({ id: p.id, name: p.name, rings: p.geom.coordinates })) : []),
@@ -44,15 +50,22 @@ export function Mapa() {
   const { view } = fv;
   const selected = selectedId ? view.paddockById.get(selectedId) ?? null : null;
   const hasLots = view.lots.some((l) => l.heads > 0);
-  // Sem módulo cadastrado só existe a cor por descanso.
-  const byModule = colorBy === 'modulo' && fv.modules.length > 0;
-  const hasLoose = view.paddocks.some((p) => p.paddock.isGrazing && !fv.moduleOf.has(p.paddock.id));
-  const legend = byModule
-    ? [
-        ...fv.modules.filter((m) => m.paddocks.length).map((m) => ({ color: m.module.color, label: m.module.name })),
-        ...(hasLoose ? [{ color: MAP_COLORS.loose, label: 'Sem módulo' }] : []),
-      ]
-    : MAP_LEGEND;
+  // Só aparece a cor que tem dado: sem módulo nem diagnóstico, é a do descanso.
+  const options: ColorBy[] = [...(fv.modules.length ? (['modulo'] as const) : []), 'descanso', ...(latest.size ? (['estado'] as const) : [])];
+  const mode: ColorBy = options.includes(colorBy) ? colorBy : options[0];
+  const byModule = mode === 'modulo';
+  const grazing = view.paddocks.filter((p) => p.paddock.isGrazing);
+  const legend = {
+    modulo: () => [
+      ...fv.modules.filter((m) => m.paddocks.length).map((m) => ({ color: m.module.color, label: m.module.name })),
+      ...(grazing.some((p) => !fv.moduleOf.has(p.paddock.id)) ? [{ color: MAP_COLORS.loose, label: 'Sem módulo' }] : []),
+    ],
+    descanso: () => MAP_LEGEND,
+    estado: () => [
+      ...CONDITIONS.map((c) => ({ color: CONDITION_COLORS[c.id], label: c.label })),
+      ...(grazing.some((p) => !latest.get(p.paddock.id)?.condition) ? [{ color: MAP_COLORS.unknown, label: 'Sem diagnóstico' }] : []),
+    ],
+  }[mode]();
 
   return (
     <div className="flex flex-col gap-4 desk:gap-5">
@@ -64,12 +77,12 @@ export function Mapa() {
       </div>
 
       <section className="card flex flex-col gap-3 !p-3 desk:!p-5" aria-label="Mapa dos piquetes">
-        {fv.modules.length ? (
+        {options.length > 1 ? (
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do mapa">
             <span className="k text-xs">Cor por</span>
-            {(['modulo', 'descanso'] as const).map((v) => (
-              <button key={v} type="button" className={`btn px-3.5 text-[13px] ${colorBy === v ? 'chip-on' : ''}`} aria-pressed={colorBy === v} onClick={() => setColorBy(v)}>
-                {v === 'modulo' ? 'Módulo' : 'Descanso'}
+            {options.map((v) => (
+              <button key={v} type="button" className={`btn px-3 text-[13px] ${mode === v ? 'chip-on' : ''}`} aria-pressed={mode === v} aria-label={v === 'estado' ? 'Estado do pasto' : undefined} onClick={() => setColorBy(v)}>
+                {COLOR_BY[v]}
               </button>
             ))}
           </div>
@@ -102,6 +115,7 @@ export function Mapa() {
           styleOf={(id) => {
             const p = view.paddockById.get(id);
             if (!p) return { fill: MAP_COLORS.unknown, text: MAP_TEXT };
+            if (mode === 'estado') return conditionStyle(p, latest.get(id)?.condition ?? null);
             return byModule ? moduleStyle(p, fv.moduleOf.get(id)?.color ?? null) : paddockStyle(p);
           }}
         />
@@ -125,7 +139,7 @@ export function Mapa() {
       </section>
 
       {selected ? (
-        <PaddockCard p={selected} fv={fv} canMove={hasLots} onEdit={() => setSheet('editar')} onMove={() => setSheet('mover')} />
+        <PaddockCard p={selected} fv={fv} diagnosis={latest.get(selected.paddock.id) ?? null} canMove={hasLots} onEdit={() => setSheet('editar')} onMove={() => setSheet('mover')} />
       ) : null}
 
       <details className="card">
@@ -178,9 +192,10 @@ const dias = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 
 /**
  * Cartão do piquete tocado. Regra do Lucas: só diz se está ocupado e as últimas
- * informações. O acumulado do ano não entra aqui (fica na Análise).
+ * informações, entre elas o último diagnóstico do pasto. O acumulado do ano não
+ * entra aqui (fica na Análise).
  */
-function PaddockCard({ p, fv, canMove, onEdit, onMove }: { p: PaddockView; fv: FarmScreenData; canMove: boolean; onEdit: () => void; onMove: () => void }) {
+function PaddockCard({ p, fv, diagnosis, canMove, onEdit, onMove }: { p: PaddockView; fv: FarmScreenData; diagnosis: Diagnosis | null; canMove: boolean; onEdit: () => void; onMove: () => void }) {
   const canEdit = useCanEdit();
   const occupied = p.occupants.length > 0;
   const module = fv.moduleOf.get(p.paddock.id);
@@ -248,6 +263,13 @@ function PaddockCard({ p, fv, canMove, onEdit, onMove }: { p: PaddockView; fv: F
         </div>
       )}
 
+      {diagnosis ? (
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+          <span className="k text-xs">Último diagnóstico do pasto</span>
+          <DiagnosisNote d={diagnosis} />
+        </div>
+      ) : null}
+
       <Actions>
         {canMove ? (
           <button type="button" className="btn btn-pri" onClick={onMove}>
@@ -267,31 +289,21 @@ function PaddockCard({ p, fv, canMove, onEdit, onMove }: { p: PaddockView; fv: F
 function PaddockSheet({ p, onClose }: { p: PaddockView; onClose: () => void }) {
   const updatePaddock = useApp((s) => s.updatePaddock);
   const [name, setName] = useState(p.paddock.name);
-  const [species, setSpecies] = useState(p.paddock.species ?? '');
+  const [species, setSpecies] = useState(p.paddock.species);
   const [grazing, setGrazing] = useState(p.paddock.isGrazing);
   const [lastExit, setLastExit] = useState(p.paddock.initialLastExit ?? '');
   const { busy, error, run } = useAction();
-  const options = species && !(SPECIES as readonly string[]).includes(species) ? [species, ...SPECIES] : SPECIES;
 
   const save = () =>
     void run(
-      () => updatePaddock(p.paddock.id, { name, species: species || null, isGrazing: grazing, initialLastExit: lastExit || null }),
+      () => updatePaddock(p.paddock.id, { name, species, isGrazing: grazing, initialLastExit: lastExit || null }),
       onClose,
     );
 
   return (
     <Sheet title={`Editar ${p.paddock.name}`} onClose={onClose}>
       <Field label="Nome">{(id) => <input id={id} className="in" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-      <Field label="Capim">
-        {(id) => (
-          <select id={id} className="in" value={species} onChange={(e) => setSpecies(e.target.value)}>
-            <option value="">Não informado</option>
-            {options.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <Field label="Capim">{(id) => <SpeciesSelect id={id} value={species} empty="Não informado" onChange={setSpecies} />}</Field>
       <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm">
         <input type="checkbox" className="h-5 w-5 accent-brand" checked={grazing} onChange={(e) => setGrazing(e.target.checked)} />
         Área de pastejo (entra na área útil)

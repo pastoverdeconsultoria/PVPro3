@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
 import { createMemoryBackend, type MemoryBackend } from './data/memoryRepo';
-import { darken, MAP_COLORS } from './lib/farm/paddockStyle';
+import { MODULE_COLORS } from './lib/farm/modules';
+import { CONDITION_COLORS, darken, MAP_COLORS, MAP_TEXT, textOn } from './lib/farm/paddockStyle';
 import { addDays, todayLocal } from './lib/lots/dates';
 import { AppProvider } from './state/AppContext';
 import { createAppStore, type AppStore } from './state/store';
@@ -42,10 +43,10 @@ beforeEach(async () => {
   await s().createLot({ name: 'Lote 1', date: addDays(today(), -10), heads: 100, weightKg: 300, category: 'Recria', weighed: false, paddockId: pid('P01') });
 });
 
-async function createModule() {
+async function createModule(color = BLUE) {
   const farmId = s().data!.farm.id;
   const r = await s().saveModule(
-    { id: crypto.randomUUID(), farmId, name: 'Módulo Azul', color: BLUE, occupationDays: 5, plannedLotId: null, condition: 'extensiva', mRef: 40 },
+    { id: crypto.randomUUID(), farmId, name: 'Módulo Azul', color, occupationDays: 5, plannedLotId: null, condition: 'extensiva', mRef: 40 },
     { validFrom: today(), paddockIds: [pid('P01'), pid('P02')] },
   );
   expect(r.ok).toBe(true);
@@ -58,7 +59,23 @@ describe('tom do ocupado', () => {
   });
 });
 
+describe('letra sobre a cor', () => {
+  it('é escura nas cores do app e branca nas escuras, como as que vêm do diagnóstico', () => {
+    expect(MODULE_COLORS.map(textOn)).toEqual(MODULE_COLORS.map(() => MAP_TEXT));
+    expect(['#3949AB', '#6D4C41', '#5E35B1', '#8E24AA'].map(textOn)).toEqual(Array(4).fill('#FFFFFF'));
+    expect(['#FDD835', '#C0CA33', '#00ACC1'].map(textOn)).toEqual(Array(3).fill(MAP_TEXT));
+    expect(Object.values(CONDITION_COLORS).map(textOn)).toEqual([MAP_TEXT, '#FFFFFF', MAP_TEXT, '#FFFFFF']);
+  });
+});
+
 describe('mapa por módulo', () => {
+  it('módulo de cor escura, vindo do diagnóstico, ganha letra branca no piquete vazio', async () => {
+    await createModule('#3949AB');
+    open();
+    expect(fill('P02')).toBe('#3949AB');
+    expect(shape('P02').querySelector('text')!.getAttribute('fill')).toBe('#FFFFFF');
+  });
+
   it('pinta o módulo, escurece o ocupado e põe o boi só nele', async () => {
     await createModule();
     open();

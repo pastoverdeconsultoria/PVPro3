@@ -1,3 +1,4 @@
+import type { Diagnosis } from '../lib/diagnosis/diagnosis';
 import type { LotEvent } from '../lib/lots/types';
 import type { CompositionRow, Farm, FarmMember, Fertilization, FieldReport, Lot, Module, NewFarm, NotebookContext, NotebookReport, Paddock, RainRecord, WaterPoint } from './types';
 
@@ -7,7 +8,8 @@ import type { CompositionRow, Farm, FarmMember, Fertilization, FieldReport, Lot,
 
 /** Colunas lidas de cada tabela. */
 export const COLS = {
-  farms: 'id,name,municipality,centroid_lat,centroid_lon,share_token',
+  farms: 'id,name,municipality,centroid_lat,centroid_lon',
+  farm_links: 'farm_id,token',
   paddocks: 'id,farm_id,name,folder,geom,area_ha,species,is_grazing,initial_last_exit,sort',
   water_points: 'id,farm_id,name,lat,lon',
   lots: 'id,farm_id,name,created_at,deleted_at',
@@ -16,8 +18,10 @@ export const COLS = {
   lot_events:
     'id,lot_id,event_date,seq,type,heads,weight_kg,category,pct_pv,paddock_id,reason,heads_weighed,link,note,deleted_at',
   field_reports: 'id,kind,report_date,mm,lot_id,to_paddock_id,reporter,note,status,created_at',
-  rain_records: 'id,rain_date,mm,note,report_id',
+  rain_records: 'id,rain_date,mm,note,report_id,author',
   fertilizations: 'id,paddock_id,applied_on,n_kg_ha,note',
+  paddock_diagnoses:
+    'id,paddock_id,diagnosed_on,diagnosed_at,condition,species,broadleaf,shrubs,cabeca,capeta,tiririca,note,lat,lon',
 } as const;
 
 // biome-ignore lint: linhas do banco chegam sem tipo
@@ -35,7 +39,6 @@ export function rowToFarm(r: Row): Farm {
     municipality: r.municipality ?? null,
     centroid:
       r.centroid_lat == null || r.centroid_lon == null ? null : { lat: num(r.centroid_lat), lon: num(r.centroid_lon) },
-    shareToken: r.share_token ?? null,
   };
 }
 
@@ -141,7 +144,7 @@ export function rowToReport(r: Row): FieldReport {
 }
 
 export function rowToRain(r: Row): RainRecord {
-  return { id: r.id, date: isoDate(r.rain_date), mm: num(r.mm), note: r.note ?? null, reportId: r.report_id ?? null };
+  return { id: r.id, date: isoDate(r.rain_date), mm: num(r.mm), note: r.note ?? null, reportId: r.report_id ?? null, author: r.author ?? null };
 }
 
 export function rowToFertilization(r: Row): Fertilization {
@@ -151,6 +154,42 @@ export function rowToFertilization(r: Row): Fertilization {
 /** Adubação no formato da tabela `fertilizations`. */
 export function fertilizationToRow(farmId: string, f: Fertilization): Row {
   return { id: f.id, farm_id: farmId, paddock_id: f.paddockId, applied_on: f.date, n_kg_ha: f.nKgHa, note: f.note };
+}
+
+export function rowToDiagnosis(r: Row): Diagnosis {
+  return {
+    id: r.id,
+    paddockId: r.paddock_id,
+    date: isoDate(r.diagnosed_on),
+    at: isoOrNull(r.diagnosed_at) ?? `${isoDate(r.diagnosed_on)}T12:00:00.000Z`,
+    condition: r.condition ?? null,
+    species: r.species ?? null,
+    weeds: {
+      broadleaf: r.broadleaf ?? null,
+      shrubs: r.shrubs ?? null,
+      cabeca: r.cabeca ?? null,
+      capeta: r.capeta ?? null,
+      tiririca: r.tiririca ?? null,
+    },
+    note: r.note ?? null,
+    position: r.lat == null || r.lon == null ? null : { lat: num(r.lat), lon: num(r.lon) },
+  };
+}
+
+/** Diagnóstico no formato que a função `record_diagnoses` recebe. */
+export function diagnosisToPayload(d: Diagnosis): Row {
+  return {
+    id: d.id,
+    paddock_id: d.paddockId,
+    diagnosed_on: d.date,
+    diagnosed_at: d.at,
+    condition: d.condition,
+    species: d.species,
+    ...d.weeds,
+    note: d.note,
+    lat: d.position?.lat ?? null,
+    lon: d.position?.lon ?? null,
+  };
 }
 
 export function rowToMember(r: Row): FarmMember {

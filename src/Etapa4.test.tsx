@@ -62,17 +62,17 @@ describe('projeção', () => {
     const hero = await openProjection(user);
 
     expect(screen.getByRole('note').textContent).toMatch(/Hipótese, ainda não validada com fazenda real/);
-    // Sem módulo, tudo é "Avulsos" com M 40: a capacidade nunca passa de 40 × 50% ÷ 11,25.
+    // Sem módulo, tudo é "Avulsos" com M 55: a capacidade nunca passa de 55 × 50% ÷ 11,25.
     const cap = heroValue(hero);
     expect(cap).toBeGreaterThan(0.2);
-    expect(cap).toBeLessThanOrEqual(Number(capacityOf(40).toFixed(2)));
+    expect(cap).toBeLessThanOrEqual(Number(capacityOf(55).toFixed(2)));
     expect(hero.textContent).toMatch(/lotação de pasto hoje: 0,18 UA\/ha/);
 
     expect(within(screen.getByRole('region', { name: 'Mês a mês' })).getAllByRole('listitem')).toHaveLength(12);
-    // As duas projeções lado a lado: adubado é 105 ÷ 40 vezes o sem adubo, no mesmo clima.
+    // As duas projeções lado a lado: adubado é 105 ÷ 55 vezes o sem adubo, no mesmo clima.
     const values = [...hero.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
     expect(hero.textContent).toMatch(/Sem adubação.*Adubado/);
-    expect(values[1] / values[0]).toBeCloseTo(105 / 40, 1);
+    expect(values[1] / values[0]).toBeCloseTo(105 / 55, 1);
     expect(screen.getByRole('img', { name: /capacidade/ }).querySelectorAll('polyline[data-serie]')).toHaveLength(2);
     // Com gado no piquete, a legenda traz a lotação ocorrida e a de hoje, e as duas estão desenhadas.
     const chartCard = screen.getByRole('region', { name: 'Ocorrido e projetado' });
@@ -86,13 +86,13 @@ describe('projeção', () => {
     const avgs = [...media.querySelectorAll('[data-serie] .big')].map((e) => parseNum(e.textContent!));
     expect(avgs).toHaveLength(2);
     expect(avgs[1]).toBeGreaterThan(avgs[0]);
-    expect(avgs[0]).toBeLessThanOrEqual(Number(capacityOf(40).toFixed(2)));
+    expect(avgs[0]).toBeLessThanOrEqual(Number(capacityOf(55).toFixed(2)));
     // Médias das águas (seis meses mais chuvosos da normal) e da seca, além do ano.
     expect(media.textContent).toMatch(/nov a abr.*mai a out/);
     expect(media.textContent).toMatch(/águas \d,\d\d/);
 
     const params = screen.getByRole('region', { name: 'Parâmetros' });
-    expect(params.textContent).toContain('Sem adubação: M 40 · Adubado: M 105');
+    expect(params.textContent).toContain('Sem adubação: M 55 · Adubado: M 105');
     // Um ou dois meses com lotação, conforme o dia do mês em que o teste roda: longe dos seis exigidos.
     expect(params.textContent).toMatch(/Sem calibração: precisa de 6 meses de lotação registrada, tem [12]\./);
     expect((within(params).getByRole('button', { name: 'M calibrado' }) as HTMLButtonElement).disabled).toBe(true);

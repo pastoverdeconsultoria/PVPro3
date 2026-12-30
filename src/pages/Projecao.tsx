@@ -4,7 +4,7 @@ import { Actions, ErrorText, Field, Sheet, useAction } from '../components/ui';
 import { averageOver, capacityOf, headsPlan, nitrogenPlan, PROJECTION, projectScope, wetSeason, type HeadsPlan, type ProjScope, type ProjSeries } from '../lib/calc/projection';
 import { HISTORY_YEARS } from '../lib/climate/openMeteo';
 import { CAD_MM, HORIZON } from '../lib/climate/water';
-import { CONDITION_LABEL } from '../lib/farm/modules';
+import { CONDITION_LABEL, M_REF } from '../lib/farm/modules';
 import { monthLabel } from '../lib/farm/rain';
 import { nf, parseNum } from '../lib/format';
 import { formatBr, todayLocal } from '../lib/lots/dates';
@@ -566,7 +566,7 @@ export function Projecao() {
           ))}
         </ul>
         <p className="k m-0 text-xs">
-          M em kg de MS por ha por dia, sem limitação de clima: 40 sem adubação e 105 adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · ETP = ET0 FAO-56 · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
+          M em kg de MS por ha por dia, sem limitação de clima: {M_REF.extensiva} sem adubação e {M_REF.adubada} adubado. O M do módulo, editado em Módulos, substitui o padrão na condição marcada nele, que é a usada no pior mês e no aviso do Painel. O M calibrado é ajustado à lotação praticada, então mede o manejo, não o limite do pasto: fazenda sublotada sai com M baixo. Tótima {PROJECTION.tOpt} °C · eficiência {PROJECTION.efficiency * 100}% · água do solo {CAD_MM} mm · ETP = ET0 FAO-56 · resposta ao N {PROJECTION.rn} kg MS/kg · teto de M {PROJECTION.mCeiling}.
         </p>
       </section>
 

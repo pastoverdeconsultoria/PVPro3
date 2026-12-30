@@ -96,7 +96,8 @@ capacidade (UA/ha) = P × eficiência / 11,25     (11,25 = 450 kg × 2,5%)
 eficiência de pastejo = 50%
 ```
 
-- **Duas curvas lado a lado: "Sem adubação" (M 40, cor `#D55181`) e "Adubado" (M 105, cor `#3987E5`).** O M do módulo substitui o padrão só na condição marcada nele. O pasto "como está" (pior mês, alerta do Painel) usa a curva da condição de cada módulo.
+- **Duas curvas lado a lado: "Sem adubação" (M 55, cor `#D55181`) e "Adubado" (M 105, cor `#3987E5`).** O M do módulo substitui o padrão só na condição marcada nele. O pasto "como está" (pior mês, alerta do Painel) usa a curva da condição de cada módulo.
+- **M 55 sem adubo** (era 40 até 30 dez 2026): conferido num ensaio só, de decumbens sem adubo em Itapetinga, que com o clima do app pede M 51 (43 a 62). O 105 não tem ensaio que o confirme. O M padrão vale para módulo novo e pasto avulso; **módulo já gravado guarda o M dele**.
 - **Nomes na tela: "Sem adubação" e "Adubado". Nunca "extensiva"**, em nenhuma tela. No banco e no código seguem `'extensiva'`/`'adubada'`.
 - **N registrado não soma em nenhuma curva** (M 105 já é adubado). Entra na conta da dose de N e no M calibrado. N aplicado tem efeito distribuído em 60 dias.
 - **M calibrado**: opção à parte, desligada por padrão; só com 6+ meses de lotação registrada; mede o **manejo**, não o pasto, e a tela diz isso. No M de referência não há memória.
@@ -205,7 +206,7 @@ Tomadas pelo Claude, por delegação ou na implementação:
 - Quantis 20/50/80% e 10 anos nos cenários de chuva; FH linear, ET0 FAO-56 e balanço diário (o Lucas tinha pedido o mensal; o diário não perde as pancadas).
 - Caderno: chuva em tabela própria com várias leituras por dia; link trocável; fuso America/Bahia; relato com mais de 120 dias recusado; máximo de 500 relatos novos por fazenda.
 - Meta de 30 dias de descanso, igual para todos os capins e épocas; GMD que desconta a mistura de animais (21 dez).
-- Link do caderno que muda sozinho; limites de data e peso; módulo vindo da cópia entra como "Sem adubação", M 40 e 5 dias de ocupação (24 dez).
+- Link do caderno que muda sozinho; limites de data e peso; módulo vindo da cópia entra como "Sem adubação", M padrão (`M_REF`) e 5 dias de ocupação (24 dez).
 - Diagnóstico (24 dez): o cliente vê, inclusive a observação escrita no campo; descanso em andamento só conta quando passa da média do pasto, ou de 30 dias se o gado ainda não voltou; alerta para degradado ou muito falhado com lotação acima da média da fazenda; aviso quando o diagnóstico tem mais de um ano; apagar tira todas as anotações daquele dia no pasto; aviso de fazenda repetida a menos de 300 m.
 - "Braquiária do brejo" usa Tb de 16,5 °C. Se no campo o nome é da humidícola, é 15,5 °C (`tbOf`, em `src/lib/calc/projection.ts`).
 - Grupo de importação de lotes deduzido de `created_at` (até 2 min entre lotes).

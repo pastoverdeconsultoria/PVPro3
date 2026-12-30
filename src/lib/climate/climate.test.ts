@@ -186,8 +186,8 @@ describe('projeção de capacidade de suporte', () => {
     expect(pprOf(35, 16.5)).toBe(1);
     expect(pprOf(23.25, 16.5)).toBeCloseTo(0.5, 10);
     expect(pprOf(10, 16.5)).toBe(0);
-    // M 40 sem limitação: 40 × 50% ÷ 11,25 = 1,78 UA/ha. Adubada (M 105): 4,67.
-    expect(capacityOf(40)).toBeCloseTo(1.7778, 4);
+    // M 55 sem limitação: 55 × 50% ÷ 11,25 = 2,44 UA/ha. Adubada (M 105): 4,67.
+    expect(capacityOf(55)).toBeCloseTo(2.4444, 4);
     expect(capacityOf(105)).toBeCloseTo(4.6667, 4);
   });
 
@@ -234,12 +234,12 @@ describe('projeção de capacidade de suporte', () => {
     expect(model.units.map((u) => u.name)).toEqual(['Módulo A', 'Avulsos']);
     const [a, loose] = model.units;
     expect(a.capacity[1].get(0)).toBeCloseTo(capacityOf(105), 8);
-    expect(loose.capacity[1].get(6)).toBeCloseTo(capacityOf(40), 8);
+    expect(loose.capacity[1].get(6)).toBeCloseTo(capacityOf(55), 8);
     expect(a.calibrationUsed).toBe(false);
     expect(a.m).toBe(105);
 
     const farm = projectScope(model, 'farm')!;
-    const expected = (capacityOf(105) * a.areaHa + capacityOf(40) * loose.areaHa) / (a.areaHa + loose.areaHa);
+    const expected = (capacityOf(105) * a.areaHa + capacityOf(55) * loose.areaHa) / (a.areaHa + loose.areaHa);
     expect(farm.capacity[1].get(0)).toBeCloseTo(expected, 8);
     expect(projectScope(model, 'm1')!.name).toBe('Módulo A');
     expect(projectScope(model, 'nao-existe')).toBeNull();
@@ -249,11 +249,11 @@ describe('projeção de capacidade de suporte', () => {
     const { data, climate } = setup({ T: 23.25, FH: 0.5 });
     const u = project(data, climate).units[0];
     // PPR 0,5 × FH 0,5 = 0,25 do potencial.
-    expect(u.capacity[1].get(0)).toBeCloseTo(capacityOf(40 * 0.25), 8);
+    expect(u.capacity[1].get(0)).toBeCloseTo(capacityOf(55 * 0.25), 8);
     expect(u.ppr.get(0)).toBeCloseTo(0.5, 10);
   });
 
-  it('duas projeções: sem adubação (M 40) e adubado (M 105), seja qual for a condição do módulo', () => {
+  it('duas projeções: sem adubação (M 55) e adubado (M 105), seja qual for a condição do módulo', () => {
     const { data, climate, p } = setup({ T: 23.25, FH: 0.5 });
     data.modules = [
       { id: 'm1', farmId: data.farm.id, name: 'Adubado', color: '#fff', occupationDays: 5, plannedLotId: null, condition: 'adubada', mRef: 105 },
@@ -266,7 +266,7 @@ describe('projeção de capacidade de suporte', () => {
     const model = project(data, climate);
     const unit = (name: string) => model.units.find((u) => u.name === name)!;
     // As duas seguem o clima pelo mesmo PPR × FH (aqui 0,25).
-    expect(unit('Adubado').curves.extensiva.capacity[1].get(0)).toBeCloseTo(capacityOf(40 * 0.25), 8);
+    expect(unit('Adubado').curves.extensiva.capacity[1].get(0)).toBeCloseTo(capacityOf(55 * 0.25), 8);
     expect(unit('Adubado').curves.adubada.capacity[1].get(0)).toBeCloseTo(capacityOf(105 * 0.25), 8);
     // O M do módulo substitui o padrão só na condição marcada nele.
     expect(unit('Próprio').curves.extensiva.m).toBe(60);
@@ -275,13 +275,13 @@ describe('projeção de capacidade de suporte', () => {
     expect(model.calibratedView).toBe(false);
     const scope = projectScope(model, 'm1')!;
     expect(scope.series.map((s) => s.label)).toEqual(['Sem adubação', 'Adubado']);
-    expect(scope.series[0].capacity[1].get(0)).toBeCloseTo(capacityOf(10), 8);
+    expect(scope.series[0].capacity[1].get(0)).toBeCloseTo(capacityOf(55 * 0.25), 8);
     // O pasto como está é a curva da condição marcada.
     expect(scope.capacity[1].get(0)).toBeCloseTo(scope.series[1].capacity[1].get(0)!, 8);
 
     // A dose parte do pasto sem adubo, também no módulo marcado como adubado.
-    const [row] = nitrogenPlan(model, 'm1', capacityOf(10) + 1);
-    expect(row.capacity).toBeCloseTo(capacityOf(10), 8);
+    const [row] = nitrogenPlan(model, 'm1', capacityOf(55 * 0.25) + 1);
+    expect(row.capacity).toBeCloseTo(capacityOf(55 * 0.25), 8);
     expect(row.kgNHa).toBeCloseTo((22.5 * 30) / (26 * 0.5), 6);
   });
 
@@ -296,11 +296,11 @@ describe('projeção de capacidade de suporte', () => {
     expect(u.nitrogen[1].get(0)).toBe(0);
     expect(u.nitrogen[1].get(4)).toBe(0);
     // Para não contar o adubo duas vezes, o registro não soma em nenhuma das duas curvas.
-    expect(u.production[1].get(1)).toBeCloseTo(40, 8);
-    expect(u.curves.extensiva.production[1].get(1)).toBeCloseTo(40, 8);
+    expect(u.production[1].get(1)).toBeCloseTo(55, 8);
+    expect(u.curves.extensiva.production[1].get(1)).toBeCloseTo(55, 8);
     expect(u.curves.adubada.production[1].get(1)).toBeCloseTo(105, 8);
-    const rows = nitrogenPlan(project(data, climate), 'farm', capacityOf(40) + 2);
-    expect(rows[1].capacity).toBeCloseTo(capacityOf(40 + extra), 6);
+    const rows = nitrogenPlan(project(data, climate), 'farm', capacityOf(55) + 2);
+    expect(rows[1].capacity).toBeCloseTo(capacityOf(55 + extra), 6);
     expect(rows[1].kgNHa).toBeLessThan(rows[4].kgNHa);
 
     // Só um piquete adubado: o efeito na unidade é proporcional à área dele.
@@ -331,7 +331,7 @@ describe('projeção de capacidade de suporte', () => {
   it('conta inversa de N: dose proporcional ao déficit; sem água não há dose; meta impossível é avisada', () => {
     const { data, climate } = setup();
     const model = project(data, climate);
-    const cap = capacityOf(40);
+    const cap = capacityOf(55);
     expect(nitrogenPlan(model, 'farm', cap - 0.1).every((r) => r.kgN === 0 && !r.blocked)).toBe(true);
 
     // Meta 1 UA/ha acima: faltam 22,5 kg MS/ha/dia; em 30 dias, 22,5 × 30 ÷ 26 = 25,96 kg N/ha.
@@ -347,7 +347,7 @@ describe('projeção de capacidade de suporte', () => {
     const dry = project(seca.data, seca.climate);
     const [blocked] = nitrogenPlan(dry, 'farm', 2);
     expect(blocked).toMatchObject({ blocked: true, kgN: 0 });
-    expect(blocked.deficitUa).toBeCloseTo((2 - capacityOf(40 * 0.4)) * dry.units[0].areaHa, 6);
+    expect(blocked.deficitUa).toBeCloseTo((2 - capacityOf(55 * 0.4)) * dry.units[0].areaHa, 6);
   });
 
   it('mês sem dado de clima fica sem capacidade e sem dose, e não entra na memória dos outros', () => {
@@ -357,7 +357,7 @@ describe('projeção de capacidade de suporte', () => {
     const u = model.units[0];
     expect(model.incomplete).toBe(true);
     expect(Number.isNaN(u.capacity[1].get(3)!)).toBe(true);
-    expect(u.capacity[1].get(4)).toBeCloseTo(capacityOf(40), 8);
+    expect(u.capacity[1].get(4)).toBeCloseTo(capacityOf(55), 8);
     const rows = nitrogenPlan(model, 'farm', 3);
     expect(rows).toHaveLength(12);
     expect(rows[3]).toMatchObject({ noData: true, kgN: 0 });

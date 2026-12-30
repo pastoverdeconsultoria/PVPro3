@@ -15,7 +15,7 @@ import { clipToWindow } from './occupancy';
 //         antes era 1 com ETR/ETM ≥ 0,5, o que tirava o efeito da chuva)
 //   capacidade (UA/ha) = P × eficiência ÷ 11,25
 //
-// Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubação (M 40) e
+// Duas projeções lado a lado (pedido do Lucas, 29 nov 2026): sem adubação (M 55) e
 // adubado (M 105). As duas seguem a chuva e a temperatura pelo mesmo PPR × FH.
 // Nelas o N registrado NÃO soma, porque o M 105 já é de pasto adubado. O N entra
 // na conta da dose e no M calibrado.

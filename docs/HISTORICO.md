@@ -256,3 +256,15 @@ Pedidos do Lucas: "Vamos integrar o pvdiagnostico. O que acha?", "Preciso de uma
 - **Descanso de pasto vedado:** sem gado voltando, não havia intervalo para medir, e o pasto fechado há meses aparecia "sem medida". O descanso em andamento passou a contar quando já é mais longo que a média do pasto, ou que 30 dias.
 - **Cores do estado** partiram das do PV Diagnóstico e mudaram um pouco: as originais se confundiam para daltônicos e o amarelo e o verde brigavam com a letra. O estado vai escrito no piquete, então a cor nunca é a única pista.
 - Não testado: cópia exportada por um celular de verdade (o formato foi conferido com o código do PV Diagnóstico) e banco em produção com o SQL novo.
+
+## M sem adubação de 40 para 55 (30 dez 2026)
+
+O Lucas pediu para comparar a equação da Embrapa com a do app e, diante da proposta, escreveu "Atualizar código ok". O 105 ficou como estava, por falta de ensaio adubado para conferir.
+
+- **Por que o 40 ficou baixo.** Ele é de novembro, quando o FH ainda tinha degrau. Com o FH linear, de 3 dez, a capacidade caiu ~27% (na fazenda daquela conta, de 1,08 para 0,79 UA/ha) e o M não foi revisto. Com 55, o mesmo caso volta a ~1,08.
+- **Ensaio usado:** *Brachiaria decumbens* sem adubo, Itapetinga/BA, janeiro a setembro de 2007 (Maranhão et al., 2010), médias dos tratamentos de 3,3 a 4,8 t de MS/ha, média geral 3,9 t.
+- **Conta com o clima do app** (ERA5, ET0 FAO-56, temperatura média das extremas, Tb 15,5, CAD 75, solo a partir de out 2006): M 40 dá 3,1 t, M 50 dá 3,8 t e M 55 dá 4,2 t. O M que fecha com a média é **51**; com os extremos, 43 e 62. O 55 fica 9% acima da média medida; o 40 ficava 21% abaixo.
+- **Segunda conferência:** num ponto do Recôncavo em 2025 (1.263 mm no ERA5, decumbens), M 40 dá 5,7 kg de MS por mm de chuva, M 50 dá 7,2 e M 55 dá 7,9. A regra de campo do Aguiar é 7, com faixa de 5 a 10. As duas contas apontam para perto de 50; o 55 aprovado foi calculado com temperatura mais baixa que a do app. **Decisão entre 50 e 55 fica com o Lucas.**
+- **Limite:** é um ensaio só, de nove meses. Outro, em solo muito fértil do mesmo município (Teixeira et al., 2011), produziu 14,5 t sem adubo em 12 meses e pede M bem maior. Continua **não validado com fazenda real**.
+- **Degrau do FH continua fora.** A equação original usa "1 se ETR/ETM ≥ 0,5"; com ele, um mês de 35 mm no semiárido sai como se não faltasse água.
+- Módulo já gravado com M 40 continua com 40 até ser editado em Módulos. Sem mudança no banco.

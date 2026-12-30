@@ -5,8 +5,13 @@ import type { FarmView, PaddockView } from './farmView';
 /** Cores dos módulos, na ordem em que são sugeridas. */
 export const MODULE_COLORS = ['#5B8DEF', '#D08A4B', '#9B7BE0', '#4FC3B0', '#E06C9F', '#E0C14F'] as const;
 
-/** M de referência por condição (kg MS/ha/dia), da prática do Lucas. */
-export const M_REF: Record<ModuleCondition, number> = { extensiva: 40, adubada: 105 };
+/**
+ * M de referência por condição (kg MS/ha/dia). O 105 é da prática do Lucas. O sem
+ * adubação era 40 e passou a 55 em 30 dez 2026: o 40 era de quando o FH tinha
+ * degrau, e com o FH linear a conta ficou abaixo da produção medida num ensaio de
+ * decumbens sem adubo (ver docs/HISTORICO.md). Módulo já gravado guarda o M dele.
+ */
+export const M_REF: Record<ModuleCondition, number> = { extensiva: 55, adubada: 105 };
 
 /**
  * Nomes na tela. "Extensiva" não aparece: no campo é o nome de quem não usa

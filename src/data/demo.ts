@@ -2,6 +2,7 @@ import { createMemoryBackend } from './memoryRepo';
 import { fakeClimateApi } from '../test/climateFixture';
 import { exampleNewFarm } from '../test/fixtures';
 import type { Diagnosis, PastureCondition } from '../lib/diagnosis/diagnosis';
+import { M_REF } from '../lib/farm/modules';
 import { todayLocal } from '../lib/lots/dates';
 import { createAppStore } from '../state/store';
 
@@ -54,7 +55,7 @@ export async function demoBackend() {
         occupationDays: [5, 4, 6][i],
         plannedLotId: lot(`Lote ${i + 1}`),
         condition: i === 1 ? 'adubada' : 'extensiva',
-        mRef: i === 1 ? 105 : 40,
+        mRef: i === 1 ? M_REF.adubada : M_REF.extensiva,
       },
       { validFrom: day(60), paddockIds: groups[i].map(pid) },
     );
